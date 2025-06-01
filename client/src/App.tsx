@@ -1,12 +1,12 @@
 import { Route, Switch } from "wouter"
-import HomeRoute from "./routes/HomeRoute"
-import ClientServerClientPage from "./routes/ClientServerClientPage"
+import HomePage from "./pages/HomePage"
+import ClientServerClientPage from "./pages/ClientServerClientPage"
 import "aframe"
 
 export default function App() {
     return (
         <Switch>
-            <Route path="/" component={HomeRoute} />
+            <Route path="/" component={HomePage} />
             <Route path="/clientserver-client" component={ClientServerClientPage} />
 
             {/* Default route in a switch */}
