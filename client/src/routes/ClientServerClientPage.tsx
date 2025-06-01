@@ -1,13 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import React, { useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { io, Socket } from "socket.io-client"
-import "aframe"
-
-type PlayerState = {
-    id: string
-    name: string
-    position: { x: number; y: number; z: number }
-}
+import type { PlayerState } from "../types"
 
 const colors = ["red", "blue", "green", "orange", "purple", "yellow", "cyan"]
 const getColorForId = (id: string) => {
@@ -15,7 +9,7 @@ const getColorForId = (id: string) => {
     return colors[hash % colors.length]
 }
 
-const ClientServerClientPage: React.FC = () => {
+export default function ClientServerClientPage() {
     const [socket, setSocket] = useState<Socket>()
     const [players, setPlayers] = useState<Record<string, PlayerState>>({})
     const [myId, setMyId] = useState<string | null>(null)
@@ -169,5 +163,3 @@ const ClientServerClientPage: React.FC = () => {
         </>
     )
 }
-
-export default ClientServerClientPage

@@ -1,6 +1,7 @@
 import { Route, Switch } from "wouter"
 import HomeRoute from "./routes/HomeRoute"
 import ClientServerClientPage from "./routes/ClientServerClientPage"
+import "aframe"
 
 export default function App() {
     return (
