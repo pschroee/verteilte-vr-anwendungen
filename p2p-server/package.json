@@ -1,5 +1,5 @@
 {
-    "name": "client",
+    "name": "p2p-server",
     "version": "1.0.0",
     "main": "index.js",
     "scripts": {
