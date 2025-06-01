@@ -1,15 +1,14 @@
-import type { Dispatch, SetStateAction } from "react"
+import { useState, type Dispatch, type SetStateAction } from "react"
 import type { Players } from "../types"
 
 type Props = {
-    handleRename: () => void
+    handleRename: (nameInput: string, setNameInput: Dispatch<SetStateAction<string>>) => void
     players: Players
     myId: string | null
-    nameInput: string
-    setNameInput: Dispatch<SetStateAction<string>>
 }
 
-export default function UiPanel({ handleRename, players, myId, nameInput, setNameInput }: Props) {
+export default function UiPanel({ handleRename, players, myId }: Props) {
+    const [nameInput, setNameInput] = useState("")
     const myPlayer = myId ? players[myId] : null
 
     const teleportToPlayer = (id: string) => {
@@ -54,7 +53,7 @@ export default function UiPanel({ handleRename, players, myId, nameInput, setNam
                     placeholder="Neuer Name"
                     style={{ width: "100%", marginTop: 4 }}
                 />
-                <button onClick={handleRename} style={{ width: "100%", marginTop: 6 }}>
+                <button onClick={() => handleRename(nameInput, setNameInput)} style={{ width: "100%", marginTop: 6 }}>
                     Speichern
                 </button>
             </div>

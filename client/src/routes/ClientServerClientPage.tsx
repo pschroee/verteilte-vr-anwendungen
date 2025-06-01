@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react"
 import { io, Socket } from "socket.io-client"
 import type { PlayerState, Players } from "../types"
 import UiPanel from "../components/UiPanel"
@@ -8,7 +8,6 @@ export default function ClientServerClientPage() {
     const [socket, setSocket] = useState<Socket>()
     const [players, setPlayers] = useState<Players>({})
     const [myId, setMyId] = useState<string | null>(null)
-    const [nameInput, setNameInput] = useState("")
 
     useEffect(() => {
         const sock = io("http://localhost:3000")
@@ -62,7 +61,7 @@ export default function ClientServerClientPage() {
         return () => clearInterval(interval)
     }, [socket])
 
-    const handleRename = () => {
+    const handleRename = (nameInput: string, setNameInput: Dispatch<SetStateAction<string>>) => {
         if (nameInput.trim() && socket) {
             socket.emit("playerNameChange", nameInput.trim())
             setNameInput("")
@@ -71,14 +70,7 @@ export default function ClientServerClientPage() {
 
     return (
         <>
-            <UiPanel
-                handleRename={handleRename}
-                players={players}
-                myId={myId}
-                nameInput={nameInput}
-                setNameInput={setNameInput}
-            />
-
+            <UiPanel handleRename={handleRename} players={players} myId={myId} />
             <VrScene players={players} myId={myId} />
         </>
     )
