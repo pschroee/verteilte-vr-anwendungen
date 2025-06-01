@@ -1,11 +1,11 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react"
-import { io, Socket } from "socket.io-client"
+import io from "socket.io-client"
 import type { PlayerState, Players } from "../types"
 import UiPanel from "../components/UiPanel"
 import VrScene from "../components/VrScene"
 
 export default function ClientServerClientPage() {
-    const [socket, setSocket] = useState<Socket>()
+    const [socket, setSocket] = useState<SocketIOClient.Socket>()
     const [players, setPlayers] = useState<Players>({})
     const [myId, setMyId] = useState<string | null>(null)
 
