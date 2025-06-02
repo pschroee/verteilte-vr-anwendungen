@@ -6,29 +6,37 @@ const io = new IOServer(httpServer, {
     cors: { origin: "*" },
 })
 
-// Wenn ein neuer Client connectet, benachrichtige alle anderen per "peer-joined".
-// Und leite im selben Schritt alle "signal"-Events (SDP/ICE) direkt an den Target-Peer weiter.
+// Liste aller aktuell verbundener Socket-IDs
+const connectedPeers: string[] = []
+
 io.on("connection", (socket: Socket) => {
-    console.log(`▶️ Client verbunden: ${socket.id}`)
+    const newId = socket.id
+    console.log(`▶️ Client verbunden: ${newId}`)
 
-    // A) Broadcast "peer-joined" an alle anderen, damit sie direkt mit dem
-    //    neuen Socket einen Offer bauen können.
-    socket.broadcast.emit("peer-joined", socket.id)
+    // 1) Sage dem neuen Socket, welche Peers schon da sind (ohne ihn selbst)
+    const existing = connectedPeers.slice()
+    if (existing.length > 0) {
+        socket.emit("existingPeers", existing)
+    }
 
-    // B) Wenn ein Client verlassen will, beispielsweise weil er "disconnect" triggert,
-    //    informiere alle verbleibenden Clients mit "peer-left".
-    socket.on("disconnect", () => {
-        console.log(`❌ Client getrennt: ${socket.id}`)
-        socket.broadcast.emit("peer-left", socket.id)
-    })
+    // 2) Füge den neuen Socket zu connectedPeers hinzu
+    connectedPeers.push(newId)
 
-    // C) Wenn ein Peer WebRTC-Signalisierungsdaten sendet, z. B.
-    //    socket.emit("signal", { from: <me>, to: <ziel>, signal: <SDP/ICE> });
-    //    leite das Paket direkt an den Ziel-Peer weiter:
+    // 3) Sage allen anderen (broadcast), dass 'newId' beigetreten ist
+    socket.broadcast.emit("peer-joined", newId)
+
+    // 4) Weiterleiten aller WebRTC-Signalisierungsdaten
     socket.on("signal", (payload: { from: string; to: string; signal: any }) => {
         const { from, to, signal } = payload
-        // Sende an den Socket mit ID = to:
         io.to(to).emit("signal", { from, signal })
+    })
+
+    // 5) Beim Disconnect: entferne aus connectedPeers + sende 'peer-left'
+    socket.on("disconnect", () => {
+        console.log(`❌ Client getrennt: ${newId}`)
+        const idx = connectedPeers.indexOf(newId)
+        if (idx !== -1) connectedPeers.splice(idx, 1)
+        socket.broadcast.emit("peer-left", newId)
     })
 })
 

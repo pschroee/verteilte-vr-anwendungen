@@ -1,4 +1,3 @@
-// src/pages/ClientP2PClientPage.tsx
 import { useEffect, useState, useRef, useMemo, useCallback, type Dispatch, type SetStateAction } from "react"
 import io from "socket.io-client"
 import type { PlayerState, Players } from "../types"
@@ -10,7 +9,7 @@ interface CameraElement {
     getAttribute: <T extends { x: number; y: number; z: number }>(name: string) => T | null
 }
 
-// B) Eure Channel-Nachrichten-Typen
+// B) Channel-Nachrichten-Typen
 type ChannelMessage =
     | { type: "fullState"; players: Players }
     | { type: "newPlayer"; player: PlayerState }
@@ -33,9 +32,11 @@ export default function P2PClientPage() {
     // Refs für alle PeerConnections und DataChannels
     const peersRef = useRef<Record<string, RTCPeerConnection>>({})
     const dataChannelsRef = useRef<Record<string, RTCDataChannel>>({})
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const socketRef = useRef<any>(null)
 
     // ──────────────────────────────────────────────────────────────────────────
-    // 1) ICE-Konfiguration einmalig mit useMemo
+    // 1) ICE-Konfiguration
     const iceConfig = useMemo<RTCConfiguration>(
         () => ({
             iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
@@ -44,226 +45,322 @@ export default function P2PClientPage() {
     )
 
     // ──────────────────────────────────────────────────────────────────────────
-    // 2) DataChannel-Initialisierung (useCallback, Referenz bleibt stabil)
-    const setupDataChannel = useCallback(
-        (dc: RTCDataChannel, peerId: string) => {
-            dc.onopen = () => {
-                console.log("📬 DataChannel open zu Peer", peerId)
-                // Sobald offen: kompletten State senden
-                const fullStateMsg: ChannelMessage = {
-                    type: "fullState",
-                    players: players,
-                }
-                dc.send(JSON.stringify(fullStateMsg))
+    // 2) Hilfsfunktion: Bestimme wer der "Initiator" ist (kleinere Socket-ID)
+    const shouldInitiate = useCallback((mySocketId: string, remoteSocketId: string) => {
+        return mySocketId < remoteSocketId
+    }, [])
 
-                // Darüber hinaus melden wir uns selbst als "newPlayer", damit
-                // der neue Peer direkt weiß, dass wir existieren.
-                if (myId && players[myId]) {
+    // ──────────────────────────────────────────────────────────────────────────
+    // 3) DataChannel-Initialisierung
+    const setupDataChannel = useCallback((dc: RTCDataChannel, peerId: string) => {
+        dc.onopen = () => {
+            console.log("📬 DataChannel open zu Peer", peerId)
+
+            // Sende sofort unseren aktuellen Player-State
+            setPlayers((currentPlayers) => {
+                const myPlayerId = Object.keys(currentPlayers).find((id) => id !== peerId)
+                if (myPlayerId && currentPlayers[myPlayerId]) {
                     const newPlayerMsg: ChannelMessage = {
                         type: "newPlayer",
-                        player: players[myId]!,
+                        player: currentPlayers[myPlayerId]!,
                     }
-                    dc.send(JSON.stringify(newPlayerMsg))
+                    if (dc.readyState === "open") {
+                        console.log("📤 Sending my player info to", peerId, ":", currentPlayers[myPlayerId]!.name)
+                        dc.send(JSON.stringify(newPlayerMsg))
+                    }
                 }
-            }
-            dc.onmessage = (ev) => {
-                try {
-                    const msg: ChannelMessage = JSON.parse(ev.data)
-                    switch (msg.type) {
-                        case "fullState":
-                            setPlayers((prev) => {
-                                const merged: Players = { ...prev }
-                                Object.values(msg.players).forEach((p) => {
+                return currentPlayers
+            })
+        }
+
+        dc.onmessage = (ev) => {
+            try {
+                const msg: ChannelMessage = JSON.parse(ev.data)
+                console.log("📨 Received message:", msg.type, "from peer:", peerId)
+
+                switch (msg.type) {
+                    case "fullState":
+                        console.log("🔄 Updating fullState with players:", Object.keys(msg.players))
+                        setPlayers((prev) => {
+                            const merged: Players = { ...prev }
+                            Object.values(msg.players).forEach((p) => {
+                                // Nur andere Spieler hinzufügen, nicht uns selbst überschreiben
+                                if (!Object.values(prev).some((existingPlayer) => existingPlayer.id === p.id)) {
                                     merged[p.id] = p
-                                })
-                                return merged
+                                    console.log("➕ Added player from fullState:", p.name, p.id)
+                                }
                             })
-                            break
-                        case "newPlayer":
-                            setPlayers((prev) => ({
+                            return merged
+                        })
+                        break
+                    case "newPlayer":
+                        console.log("👤 Adding new player:", msg.player.name, msg.player.id)
+                        setPlayers((prev) => {
+                            if (prev[msg.player.id]) {
+                                console.log("⚠️ Player already exists:", msg.player.id)
+                                return prev
+                            }
+                            return {
                                 ...prev,
                                 [msg.player.id]: msg.player,
-                            }))
-                            break
-                        case "playerMoved":
-                            setPlayers((prev) => ({
+                            }
+                        })
+                        break
+                    case "playerMoved":
+                        setPlayers((prev) => {
+                            if (!prev[msg.id]) {
+                                // Unbekannter Spieler - erstelle einen Standard-Spieler
+                                console.log("❓ Unknown player moved, creating:", msg.id)
+                                return {
+                                    ...prev,
+                                    [msg.id]: {
+                                        id: msg.id,
+                                        name: `Spieler-${msg.id.substring(0, 4)}`,
+                                        position: msg.position,
+                                    },
+                                }
+                            }
+                            return {
                                 ...prev,
                                 [msg.id]: {
                                     ...prev[msg.id],
                                     position: msg.position,
                                 },
-                            }))
-                            break
-                        case "playerNameChange":
-                            setPlayers((prev) => ({
+                            }
+                        })
+                        break
+                    case "playerNameChange":
+                        setPlayers((prev) => {
+                            if (!prev[msg.id]) {
+                                console.log("❓ Unknown player name change, creating:", msg.id)
+                                return {
+                                    ...prev,
+                                    [msg.id]: {
+                                        id: msg.id,
+                                        name: msg.name,
+                                        position: { x: 0, y: 0, z: 0 },
+                                    },
+                                }
+                            }
+                            return {
                                 ...prev,
                                 [msg.id]: {
                                     ...prev[msg.id],
                                     name: msg.name,
                                 },
-                            }))
-                            break
-                        case "playerDisconnected":
-                            setPlayers((prev) => {
-                                const copy = { ...prev }
-                                delete copy[msg.id]
-                                return copy
-                            })
-                            break
-                        default:
-                            console.warn("Unbekannte ChannelMessage:", msg)
-                    }
-                } catch (e) {
-                    console.warn("Fehler beim Parsen der Channel-Message:", e)
+                            }
+                        })
+                        break
+                    case "playerDisconnected":
+                        console.log("👋 Player disconnected:", msg.id)
+                        setPlayers((prev) => {
+                            const copy = { ...prev }
+                            delete copy[msg.id]
+                            return copy
+                        })
+                        break
+                    default:
+                        console.warn("Unbekannte ChannelMessage:", msg)
                 }
+            } catch (e) {
+                console.warn("Fehler parsing ChannelMessage:", e)
             }
-        },
-        [players, myId]
-    )
+        }
+
+        dc.onerror = (error) => {
+            console.error("DataChannel error with peer", peerId, ":", error)
+        }
+
+        dc.onclose = () => {
+            console.log("📪 DataChannel closed with peer", peerId)
+        }
+    }, [])
 
     // ──────────────────────────────────────────────────────────────────────────
-    // 3) Signalisierungs-UseEffect → **nur einmal** ausführen
-    useEffect(() => {
-        const sock = io("http://localhost:3001") // Signal-Server
+    // 4) PeerConnection erstellen
+    const createPeerConnection = useCallback(
+        (remoteId: string, isInitiator: boolean) => {
+            console.log(`🔗 Creating PeerConnection with ${remoteId}, isInitiator: ${isInitiator}`)
 
-        sock.on("connect", () => {
-            const id = sock.id
-            console.log("✅ Signalisierungs-Socket verbunden, myId =", id)
-            setMyId(id)
-
-            // Default-Namen anhand der ID setzen, z.B. "Spieler-xxxx"
-            const defaultName = `Spieler-${id.substring(0, 4)}`
-
-            // Default-Eintrag für uns selbst mit korrektem Namen
-            setPlayers((prev) => ({
-                ...prev,
-                [id]: {
-                    id,
-                    name: defaultName,
-                    position: { x: 0, y: 0, z: 0 },
-                },
-            }))
-
-            // Sobald wir unserem eigenen Eintrag haben, teilen wir ihn über alle
-            // bestehenden DataChannels (falls schon welche existieren).
-            const newPlayerMsg: ChannelMessage = {
-                type: "newPlayer",
-                player: { id, name: defaultName, position: { x: 0, y: 0, z: 0 } },
-            }
-            Object.values(dataChannelsRef.current).forEach((dc) => {
-                if (dc.readyState === "open") {
-                    dc.send(JSON.stringify(newPlayerMsg))
-                }
-            })
-        })
-
-        // 3.1) Ein neuer Peer beigetreten
-        sock.on("peer-joined", (newPeerId: string) => {
-            if (!myId || newPeerId === myId) return
-            console.log("➡️ Neuer Peer ist online:", newPeerId)
-
-            // a) Neue RTCPeerConnection erstellen
             const pc = new RTCPeerConnection(iceConfig)
-            peersRef.current[newPeerId] = pc
+            peersRef.current[remoteId] = pc
 
-            // b) DataChannel erstellen und einrichten
-            const dc = pc.createDataChannel("game")
-            dataChannelsRef.current[newPeerId] = dc
-            setupDataChannel(dc, newPeerId)
-
-            // c) ICE-Candidate-Handler: Candidate an Peer schicken
+            // ICE Candidate Handler
             pc.onicecandidate = (ev) => {
-                if (ev.candidate && myId) {
+                if (ev.candidate && socketRef.current) {
                     const payload: SignalPayload = {
-                        from: myId,
-                        to: newPeerId,
+                        from: socketRef.current.id,
+                        to: remoteId,
                         signal: { candidate: ev.candidate },
                     }
-                    sock.emit("signal", payload)
+                    socketRef.current.emit("signal", payload)
                 }
             }
 
-            // d) Offer erstellen und senden
-            pc.createOffer()
-                .then((offer) => pc.setLocalDescription(offer))
-                .then(() => {
-                    if (pc.localDescription && myId) {
-                        const payload: SignalPayload = {
-                            from: myId,
-                            to: newPeerId,
-                            signal: { sdp: pc.localDescription },
-                        }
-                        sock.emit("signal", payload)
-                    }
-                })
-                .catch((err) => console.error("Fehler createOffer:", err))
-        })
+            pc.onconnectionstatechange = () => {
+                console.log(`🔌 Connection state with ${remoteId}: ${pc.connectionState}`)
+            }
 
-        // 3.2) Empfang von Signalisierungsnachrichten (SDP/ICE)
-        sock.on("signal", (payload: SignalPayload) => {
-            const { from: remoteId, signal } = payload
-            if (!myId || remoteId === myId) return
-
-            let pc = peersRef.current[remoteId]
-            if (!pc) {
-                // a) Neue PeerConnection erstellen (Antwortseite)
-                pc = new RTCPeerConnection(iceConfig)
-                peersRef.current[remoteId] = pc
-
-                // b) Wenn der Remote-Peer uns einen DataChannel gibt, einrichten
+            if (isInitiator) {
+                // Initiator erstellt DataChannel
+                const dc = pc.createDataChannel("game")
+                dataChannelsRef.current[remoteId] = dc
+                setupDataChannel(dc, remoteId)
+            } else {
+                // Non-Initiator wartet auf DataChannel
                 pc.ondatachannel = (event) => {
                     const dc = event.channel
                     dataChannelsRef.current[remoteId] = dc
                     setupDataChannel(dc, remoteId)
                 }
-
-                // c) ICE-Candidate-Handler (Antwortseite)
-                pc.onicecandidate = (ev) => {
-                    if (ev.candidate && myId) {
-                        const payload2: SignalPayload = {
-                            from: myId,
-                            to: remoteId,
-                            signal: { candidate: ev.candidate },
-                        }
-                        sock.emit("signal", payload2)
-                    }
-                }
             }
 
-            // d) SDP (Offer/Answer) verarbeiten
-            if (signal.sdp) {
-                const desc = new RTCSessionDescription(signal.sdp)
-                pc.setRemoteDescription(desc).then(() => {
-                    if (desc.type === "offer" && myId) {
-                        // Wenn es ein Offer ist, erzeugen wir hier die Answer
-                        pc.createAnswer()
-                            .then((answer) => pc.setLocalDescription(answer))
-                            .then(() => {
-                                if (pc.localDescription) {
-                                    const payload2: SignalPayload = {
-                                        from: myId,
-                                        to: remoteId,
-                                        signal: { sdp: pc.localDescription },
-                                    }
-                                    sock.emit("signal", payload2)
+            return pc
+        },
+        [iceConfig, setupDataChannel]
+    )
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // 5) Signalisierungs-UseEffect
+    useEffect(() => {
+        const sock = io("http://localhost:3001")
+        socketRef.current = sock
+
+        // 5.1) On Connect
+        sock.on("connect", () => {
+            const selfId = sock.id
+            setMyId(selfId)
+            console.log("✅ Signalisierungs-Socket verbunden, myId =", selfId)
+
+            const defaultName = `Spieler-${selfId.substring(0, 4)}`
+            const myPlayer: PlayerState = {
+                id: selfId,
+                name: defaultName,
+                position: { x: 0, y: 0, z: 0 },
+            }
+
+            setPlayers(() => ({
+                [selfId]: myPlayer,
+            }))
+        })
+
+        // 5.2) Existing Peers
+        sock.on("existingPeers", (peerIds: string[]) => {
+            console.log("👥 Existing peers:", peerIds)
+            peerIds.forEach((existingId) => {
+                if (!sock.id || existingId === sock.id) return
+
+                const isInitiator = shouldInitiate(sock.id, existingId)
+                const pc = createPeerConnection(existingId, isInitiator)
+
+                if (isInitiator) {
+                    // Nur der Initiator erstellt ein Offer
+                    pc.createOffer()
+                        .then((offer) => pc.setLocalDescription(offer))
+                        .then(() => {
+                            if (pc.localDescription) {
+                                const payload: SignalPayload = {
+                                    from: sock.id,
+                                    to: existingId,
+                                    signal: { sdp: pc.localDescription },
                                 }
-                            })
-                            .catch((err) => console.error("Fehler createAnswer:", err))
-                    }
-                })
-            }
+                                sock.emit("signal", payload)
+                            }
+                        })
+                        .catch((err) => console.error("Fehler createOffer:", err))
+                }
+            })
+        })
 
-            // e) ICE-Candidate hinzufügen
-            if (signal.candidate) {
-                pc.addIceCandidate(new RTCIceCandidate(signal.candidate)).catch((e) =>
-                    console.warn("addIceCandidate fehlgeschlagen:", e)
-                )
+        // 5.3) New Peer Joined
+        sock.on("peer-joined", (newPeerId: string) => {
+            if (!sock.id || newPeerId === sock.id) return
+            console.log("➡️ Neuer Peer ist online:", newPeerId)
+
+            const isInitiator = shouldInitiate(sock.id, newPeerId)
+            const pc = createPeerConnection(newPeerId, isInitiator)
+
+            if (isInitiator) {
+                pc.createOffer()
+                    .then((offer) => pc.setLocalDescription(offer))
+                    .then(() => {
+                        if (pc.localDescription) {
+                            const payload: SignalPayload = {
+                                from: sock.id,
+                                to: newPeerId,
+                                signal: { sdp: pc.localDescription },
+                            }
+                            sock.emit("signal", payload)
+                        }
+                    })
+                    .catch((err) => console.error("Fehler createOffer:", err))
             }
         })
 
-        // 3.3) Peer hat die Verbindung getrennt
+        // 5.4) Signal Handler
+        sock.on("signal", async (payload: SignalPayload) => {
+            const { from: remoteId, signal } = payload
+            if (!sock.id || remoteId === sock.id) return
+
+            let pc = peersRef.current[remoteId]
+            if (!pc) {
+                const isInitiator = shouldInitiate(sock.id, remoteId)
+                pc = createPeerConnection(remoteId, isInitiator)
+            }
+
+            try {
+                if (signal.sdp) {
+                    const desc = new RTCSessionDescription(signal.sdp)
+
+                    if (desc.type === "offer") {
+                        // Nur setzen wenn wir noch nicht im stable state sind oder kein remote description haben
+                        if (pc.signalingState !== "stable" || !pc.remoteDescription) {
+                            await pc.setRemoteDescription(desc)
+                            const answer = await pc.createAnswer()
+                            await pc.setLocalDescription(answer)
+
+                            const payload2: SignalPayload = {
+                                from: sock.id,
+                                to: remoteId,
+                                signal: { sdp: pc.localDescription },
+                            }
+                            sock.emit("signal", payload2)
+                        } else {
+                            console.log("⚠️ Ignoring offer - already in stable state with", remoteId)
+                        }
+                    } else if (desc.type === "answer") {
+                        // Nur setzen wenn wir auf eine Answer warten (have-local-offer state)
+                        if (pc.signalingState === "have-local-offer") {
+                            await pc.setRemoteDescription(desc)
+                        } else {
+                            console.log(
+                                "⚠️ Ignoring answer - not in have-local-offer state with",
+                                remoteId,
+                                "current state:",
+                                pc.signalingState
+                            )
+                        }
+                    }
+                }
+
+                if (signal.candidate) {
+                    // ICE Candidates nur hinzufügen wenn wir eine remote description haben
+                    if (pc.remoteDescription) {
+                        await pc.addIceCandidate(new RTCIceCandidate(signal.candidate))
+                    } else {
+                        console.log("⚠️ Queuing ICE candidate - no remote description yet")
+                        // Für bessere Stabilität könnten wir die candidates queuen und später hinzufügen
+                    }
+                }
+            } catch (err) {
+                console.error("Fehler bei signal handling:", err, "- Signaling state:", pc.signalingState)
+            }
+        })
+
+        // 5.5) Peer Left
         sock.on("peer-left", (leftId: string) => {
             console.log("⛔️ Peer hat die Verbindung getrennt:", leftId)
+
             const dc = dataChannelsRef.current[leftId]
             if (dc) {
                 try {
@@ -273,15 +370,17 @@ export default function P2PClientPage() {
                 }
                 delete dataChannelsRef.current[leftId]
             }
-            const pcLeft = peersRef.current[leftId]
-            if (pcLeft) {
+
+            const pc = peersRef.current[leftId]
+            if (pc) {
                 try {
-                    pcLeft.close()
+                    pc.close()
                 } catch {
                     /* ignore */
                 }
                 delete peersRef.current[leftId]
             }
+
             setPlayers((prev) => {
                 const copy = { ...prev }
                 delete copy[leftId]
@@ -289,20 +388,18 @@ export default function P2PClientPage() {
             })
         })
 
-        // Cachen für Cleanup
-        const dataChannelsSnapshot = dataChannelsRef.current
-        const peersSnapshot = peersRef.current
-
         return () => {
             sock.disconnect()
-            Object.values(dataChannelsSnapshot).forEach((dc) => {
+            // eslint-disable-next-line react-hooks/exhaustive-deps
+            Object.values(dataChannelsRef.current).forEach((dc) => {
                 try {
                     dc.close()
                 } catch {
                     /* ignore */
                 }
             })
-            Object.values(peersSnapshot).forEach((pc) => {
+            // eslint-disable-next-line react-hooks/exhaustive-deps
+            Object.values(peersRef.current).forEach((pc) => {
                 try {
                     pc.close()
                 } catch {
@@ -310,11 +407,10 @@ export default function P2PClientPage() {
                 }
             })
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []) // **nur einmal beim Mount aufrufen**
+    }, [shouldInitiate, createPeerConnection])
 
     // ──────────────────────────────────────────────────────────────────────────
-    // 4) Alle 50 ms eigenen Standort via DataChannel schicken
+    // 6) Position Broadcasting
     useEffect(() => {
         const interval = setInterval(() => {
             if (!myId) return
@@ -324,13 +420,11 @@ export default function P2PClientPage() {
             const pos = aframeEl.getAttribute("position")
             if (!pos) return
 
-            // Lokalen State optimieren
             setPlayers((prev) => ({
                 ...prev,
                 [myId]: { ...prev[myId], position: pos },
             }))
 
-            // Nachricht bauen
             const movementMsg: ChannelMessage = {
                 type: "playerMoved",
                 id: myId,
@@ -346,30 +440,41 @@ export default function P2PClientPage() {
     }, [myId])
 
     // ──────────────────────────────────────────────────────────────────────────
-    // 5) Namensänderung via UiPanel
+    // 7) Debug Logging
+    // useEffect(() => {
+    //     console.log(
+    //         "🎮 Players state updated:",
+    //         Object.keys(players).map((id) => `${players[id]?.name} (${id.substring(0, 4)})`)
+    //     )
+    // }, [players])
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // 8) Name Change Handler
     const handleRename = (nameInput: string, setNameInput: Dispatch<SetStateAction<string>>) => {
         if (!nameInput.trim() || !myId) return
         const newName = nameInput.trim()
-        // Lokalen State updaten
+
         setPlayers((prev) => ({
             ...prev,
             [myId]: { ...prev[myId]!, name: newName },
         }))
-        // Nachricht bauen
+
         const nameMsg: ChannelMessage = {
             type: "playerNameChange",
             id: myId,
             name: newName,
         }
-        // An alle offenen DataChannels versenden
         Object.values(dataChannelsRef.current).forEach((dc) => {
-            if (dc.readyState === "open") dc.send(JSON.stringify(nameMsg))
+            if (dc.readyState === "open") {
+                dc.send(JSON.stringify(nameMsg))
+            }
         })
+
         setNameInput("")
     }
 
     // ──────────────────────────────────────────────────────────────────────────
-    // 6) Rendern
+    // 9) Render
     return (
         <>
             <UiPanel handleRename={handleRename} players={players} myId={myId} />
