@@ -9,6 +9,11 @@ interface CameraElement {
     getAttribute: <T extends { x: number; y: number; z: number }>(name: string) => T | null
 }
 
+interface AFrameSceneEl extends HTMLElement {
+    hasLoaded: boolean
+    canvas: HTMLCanvasElement | null
+}
+
 // B) Channel-Nachrichten-Typen
 type ChannelMessage =
     | { type: "fullState"; players: Players }
@@ -34,6 +39,31 @@ export default function P2PClientPage() {
     const dataChannelsRef = useRef<Record<string, RTCDataChannel>>({})
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const socketRef = useRef<any>(null)
+    const canvasStreamRef = useRef<MediaStream | null>(null)
+
+    // Capture the A-Frame canvas stream once the scene is loaded
+    useEffect(() => {
+        const scene = document.querySelector('a-scene') as AFrameSceneEl | null
+        if (!scene) return
+
+        const handleLoaded = () => {
+            const canvas: HTMLCanvasElement | null = scene.canvas
+            if (canvas && canvas.captureStream) {
+                canvasStreamRef.current = canvas.captureStream()
+            }
+        }
+
+        if (scene.hasLoaded) {
+            handleLoaded()
+        } else {
+            scene.addEventListener('loaded', handleLoaded)
+        }
+
+        return () => {
+            scene.removeEventListener('loaded', handleLoaded)
+            canvasStreamRef.current?.getTracks().forEach((t) => t.stop())
+        }
+    }, [])
 
     // ──────────────────────────────────────────────────────────────────────────
     // 1) ICE-Konfiguration
@@ -184,6 +214,12 @@ export default function P2PClientPage() {
 
             const pc = new RTCPeerConnection(iceConfig)
             peersRef.current[remoteId] = pc
+
+            // Add canvas stream tracks if available
+            const canvasStream = canvasStreamRef.current
+            if (canvasStream) {
+                canvasStream.getTracks().forEach((t) => pc.addTrack(t, canvasStream))
+            }
 
             // ICE Candidate Handler
             pc.onicecandidate = (ev) => {
@@ -406,6 +442,7 @@ export default function P2PClientPage() {
                     /* ignore */
                 }
             })
+            canvasStreamRef.current?.getTracks().forEach((t) => t.stop())
         }
     }, [shouldInitiate, createPeerConnection])
 

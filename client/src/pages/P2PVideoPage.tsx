@@ -14,17 +14,14 @@ export default function P2PVideoPage() {
     const peersRef = useRef<Record<string, RTCPeerConnection>>({})
 
     useEffect(() => {
-        let localStream: MediaStream
+        let localStream: MediaStream | null = null
         const start = async () => {
-            try {
-                localStream = await navigator.mediaDevices.getUserMedia({
-                    video: true,
-                    audio: true,
-                })
-                setStreams((prev) => ({ ...prev, local: localStream }))
-            } catch (err) {
-                console.error("Could not get user media", err)
-                return
+            const canvas = document.querySelector(
+                "a-scene canvas"
+            ) as HTMLCanvasElement | null
+            if (canvas && canvas.captureStream) {
+                localStream = canvas.captureStream()
+                setStreams((prev) => ({ ...prev, local: localStream! }))
             }
 
             const sock = io("http://localhost:3001")
@@ -38,7 +35,11 @@ export default function P2PVideoPage() {
                 const pc = new RTCPeerConnection(iceConfig)
                 peersRef.current[remoteId] = pc
 
-                localStream.getTracks().forEach((t) => pc.addTrack(t, localStream))
+                if (localStream) {
+                    localStream.getTracks().forEach((t) =>
+                        pc.addTrack(t, localStream!)
+                    )
+                }
 
                 pc.ontrack = (ev) => {
                     const [stream] = ev.streams
