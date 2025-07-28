@@ -449,7 +449,100 @@ export default function P2PClientPage() {
     // }, [players])
 
     // ──────────────────────────────────────────────────────────────────────────
-    // 8) Name Change Handler
+    // 8) Canvas Capture Setup
+    useEffect(() => {
+        let cleanup: (() => void) | null = null
+
+        const setupCanvasCapture = () => {
+            const canvas = document.querySelector('canvas')
+            console.log('🔍 Looking for canvas element...', canvas)
+            
+            if (!canvas) {
+                console.error('Kein Canvas-Element gefunden!')
+                return
+            }
+
+            console.log('📹 Canvas found, dimensions:', canvas.width, 'x', canvas.height)
+
+            try {
+                const stream = canvas.captureStream(30) // 30 FPS
+                console.log('🎥 Stream created:', stream)
+                console.log('📊 Stream tracks:', stream.getTracks())
+
+                const video = document.createElement('video')
+                video.autoplay = true
+                video.muted = true // Important for autoplay
+                video.playsInline = true
+                video.srcObject = stream
+                video.style.position = 'fixed'
+                video.style.top = '10px'
+                video.style.right = '10px'
+                video.style.zIndex = '9999'
+                video.style.width = '200px'
+                video.style.height = 'auto'
+                video.style.border = '2px solid red'
+                video.style.backgroundColor = 'black'
+                
+                // Add event handlers
+                video.onloadedmetadata = () => {
+                    console.log('✅ Video metadata loaded')
+                    video.play().catch(e => console.error('Video play error:', e))
+                }
+                
+                video.onplay = () => {
+                    console.log('▶️ Video started playing')
+                }
+                
+                video.onerror = (e) => {
+                    console.error('❌ Video error:', e)
+                }
+
+                document.body.appendChild(video)
+                console.log('✅ Canvas capture preview created and added to DOM')
+
+                cleanup = () => {
+                    if (video.parentNode) {
+                        document.body.removeChild(video)
+                    }
+                    stream.getTracks().forEach(track => track.stop())
+                }
+            } catch (error) {
+                console.error('Error setting up canvas capture:', error)
+            }
+        }
+
+        // Use MutationObserver to watch for canvas element
+        const observer = new MutationObserver(() => {
+            const canvas = document.querySelector('canvas')
+            if (canvas) {
+                observer.disconnect()
+                setupCanvasCapture()
+            }
+        })
+
+        // Start observing
+        observer.observe(document.body, {
+            childList: true,
+            subtree: true
+        })
+
+        // Also check immediately in case canvas already exists
+        const canvas = document.querySelector('canvas')
+        if (canvas) {
+            observer.disconnect()
+            setupCanvasCapture()
+        }
+
+        return () => {
+            observer.disconnect()
+            if (cleanup) {
+                cleanup()
+            }
+        }
+    }, [])
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // 9) Name Change Handler
     const handleRename = (nameInput: string, setNameInput: Dispatch<SetStateAction<string>>) => {
         if (!nameInput.trim() || !myId) return
         const newName = nameInput.trim()
@@ -474,7 +567,7 @@ export default function P2PClientPage() {
     }
 
     // ──────────────────────────────────────────────────────────────────────────
-    // 9) Render
+    // 10) Render
     return (
         <>
             <UiPanel handleRename={handleRename} players={players} myId={myId} />
