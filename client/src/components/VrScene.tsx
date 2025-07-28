@@ -119,13 +119,14 @@ export default function VrScene({ players, myId }: Props) {
                     return (
                         <a-entity
                             key={`${p.id}-${p.name}`}
-                            position={`${p.position.x} ${p.position.y + 0.5} ${p.position.z}`}
+                            position={`${p.position.x} 0.25 ${p.position.z}`}
                         >
                             <a-box 
                                 color={color} 
                                 depth="0.5" 
                                 height="0.5" 
                                 width="0.5"
+                                position="0 0 0"
                                 shadow="cast: true; receive: true"
                             />
                             <a-text 
