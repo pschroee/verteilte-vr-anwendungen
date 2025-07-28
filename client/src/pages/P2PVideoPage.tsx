@@ -22,6 +22,7 @@ export default function P2PVideoPage() {
     const [players, setPlayers] = useState<Players>({})
     const [connectionStatus, setConnectionStatus] = useState<string>("Connecting...")
     const [connectedPeers, setConnectedPeers] = useState<string[]>([])
+    const [videoStreams, setVideoStreams] = useState<Record<string, MediaStream>>({})
     
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const socketRef = useRef<any>(null)
@@ -125,6 +126,19 @@ export default function P2PVideoPage() {
                     console.log(`🔌 Connection state with ${remoteId}: ${pc.connectionState}`)
                     if (pc.connectionState === 'failed') {
                         setConnectionStatus('Connection failed')
+                    }
+                }
+
+                // Handle incoming video streams
+                pc.ontrack = (event) => {
+                    console.log('📺 Received video track from:', remoteId)
+                    const [stream] = event.streams
+                    if (stream) {
+                        setVideoStreams(prev => ({
+                            ...prev,
+                            [remoteId]: stream
+                        }))
+                        console.log('✅ Video stream added for peer:', remoteId)
                     }
                 }
 
@@ -277,6 +291,12 @@ export default function P2PVideoPage() {
                     setConnectionStatus(newPeers.length > 0 ? `Connected to ${newPeers.length} peer(s)` : "Disconnected")
                     return newPeers
                 })
+                // Remove video stream
+                setVideoStreams(prev => {
+                    const newStreams = { ...prev }
+                    delete newStreams[peerId]
+                    return newStreams
+                })
             })
         }
 
@@ -292,6 +312,7 @@ export default function P2PVideoPage() {
             setConnectionStatus("Disconnected")
             setPlayers({})
             setConnectedPeers([])
+            setVideoStreams({})
         }
     }, [])
 
@@ -357,6 +378,61 @@ export default function P2PVideoPage() {
                 )}
             </div>
 
+            {/* Video Streams */}
+            <div style={{ marginBottom: '20px' }}>
+                <h3>Live VR Streams</h3>
+                {Object.keys(videoStreams).length === 0 ? (
+                    <p style={{ color: '#666', fontStyle: 'italic' }}>
+                        No video streams available. Streams will appear when P2P clients start sharing their VR view.
+                    </p>
+                ) : (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '15px' }}>
+                        {Object.entries(videoStreams).map(([peerId, stream]) => {
+                            const player = Object.values(players).find(p => p.id === peerId)
+                            return (
+                                <div 
+                                    key={peerId}
+                                    style={{
+                                        padding: '15px',
+                                        backgroundColor: '#fff',
+                                        border: '2px solid #e0e0e0',
+                                        borderRadius: '8px',
+                                        boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
+                                    }}
+                                >
+                                    <h4 style={{ margin: '0 0 10px 0', color: '#333' }}>
+                                        {player?.name || `Player ${peerId.substring(0, 8)}`}
+                                    </h4>
+                                    <video
+                                        autoPlay
+                                        muted
+                                        playsInline
+                                        ref={(video) => {
+                                            if (video && video.srcObject !== stream) {
+                                                video.srcObject = stream
+                                            }
+                                        }}
+                                        style={{
+                                            width: '100%',
+                                            height: 'auto',
+                                            backgroundColor: '#000',
+                                            borderRadius: '4px'
+                                        }}
+                                        onLoadedMetadata={(e) => {
+                                            const video = e.target as HTMLVideoElement
+                                            video.play().catch(console.error)
+                                        }}
+                                    />
+                                    <p style={{ margin: '5px 0 0 0', fontSize: '0.8em', color: '#666' }}>
+                                        Peer ID: {peerId.substring(0, 8)}...
+                                    </p>
+                                </div>
+                            )
+                        })}
+                    </div>
+                )}
+            </div>
+
             {/* Debug Info */}
             <div style={{ 
                 marginTop: '30px',
@@ -368,8 +444,12 @@ export default function P2PVideoPage() {
                 <h4>Debug Information</h4>
                 <p><strong>Active Peer Connections:</strong> {Object.keys(peersRef.current).length}</p>
                 <p><strong>Active Data Channels:</strong> {Object.keys(dataChannelsRef.current).length}</p>
+                <p><strong>Active Video Streams:</strong> {Object.keys(videoStreams).length}</p>
                 <div style={{ fontSize: '0.8em', color: '#666', marginTop: '10px' }}>
                     <strong>Connected Peer IDs:</strong> {connectedPeers.join(', ') || 'None'}
+                </div>
+                <div style={{ fontSize: '0.8em', color: '#666', marginTop: '5px' }}>
+                    <strong>Video Stream Peer IDs:</strong> {Object.keys(videoStreams).map(id => id.substring(0, 8)).join(', ') || 'None'}
                 </div>
             </div>
         </div>

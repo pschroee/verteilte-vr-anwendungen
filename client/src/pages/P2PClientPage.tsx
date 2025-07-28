@@ -201,6 +201,14 @@ export default function P2PClientPage() {
                 console.log(`🔌 Connection state with ${remoteId}: ${pc.connectionState}`)
             }
 
+            // Add canvas stream if available
+            if (canvasStreamRef.current) {
+                canvasStreamRef.current.getTracks().forEach((track) => {
+                    console.log('📤 Adding existing canvas track to new peer:', track.kind)
+                    pc.addTrack(track, canvasStreamRef.current!)
+                })
+            }
+
             if (isInitiator) {
                 // Initiator erstellt DataChannel
                 const dc = pc.createDataChannel("game")
@@ -450,6 +458,8 @@ export default function P2PClientPage() {
 
     // ──────────────────────────────────────────────────────────────────────────
     // 8) Canvas Capture Setup
+    const canvasStreamRef = useRef<MediaStream | null>(null)
+    
     useEffect(() => {
         let cleanup: (() => void) | null = null
 
@@ -466,8 +476,17 @@ export default function P2PClientPage() {
 
             try {
                 const stream = canvas.captureStream(30) // 30 FPS
+                canvasStreamRef.current = stream
                 console.log('🎥 Stream created:', stream)
                 console.log('📊 Stream tracks:', stream.getTracks())
+
+                // Add stream to existing peer connections
+                Object.values(peersRef.current).forEach((pc) => {
+                    stream.getTracks().forEach((track) => {
+                        console.log('📤 Adding track to peer connection:', track.kind)
+                        pc.addTrack(track, stream)
+                    })
+                })
 
                 const video = document.createElement('video')
                 video.autoplay = true
@@ -505,6 +524,7 @@ export default function P2PClientPage() {
                         document.body.removeChild(video)
                     }
                     stream.getTracks().forEach(track => track.stop())
+                    canvasStreamRef.current = null
                 }
             } catch (error) {
                 console.error('Error setting up canvas capture:', error)
