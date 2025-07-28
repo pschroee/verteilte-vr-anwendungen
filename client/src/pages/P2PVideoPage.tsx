@@ -50,12 +50,20 @@ export default function P2PVideoPage() {
 
                     dataChannel.onopen = () => {
                         console.log("📬 Data channel opened with:", remoteId)
-                        setConnectedPeers(prev => [...prev.filter(id => id !== remoteId), remoteId])
+                        setConnectedPeers(prev => {
+                            const newPeers = [...prev.filter(id => id !== remoteId), remoteId]
+                            setConnectionStatus(`Connected to ${newPeers.length} peer(s)`)
+                            return newPeers
+                        })
                     }
 
                     dataChannel.onclose = () => {
                         console.log("📪 Data channel closed with:", remoteId)
-                        setConnectedPeers(prev => prev.filter(id => id !== remoteId))
+                        setConnectedPeers(prev => {
+                            const newPeers = prev.filter(id => id !== remoteId)
+                            setConnectionStatus(newPeers.length > 0 ? `Connected to ${newPeers.length} peer(s)` : "Disconnected")
+                            return newPeers
+                        })
                     }
 
                     dataChannel.onmessage = (event) => {
@@ -76,12 +84,20 @@ export default function P2PVideoPage() {
 
                     dataChannel.onopen = () => {
                         console.log("📬 Incoming data channel opened with:", remoteId)
-                        setConnectedPeers(prev => [...prev.filter(id => id !== remoteId), remoteId])
+                        setConnectedPeers(prev => {
+                            const newPeers = [...prev.filter(id => id !== remoteId), remoteId]
+                            setConnectionStatus(`Connected to ${newPeers.length} peer(s)`)
+                            return newPeers
+                        })
                     }
 
                     dataChannel.onclose = () => {
                         console.log("📪 Incoming data channel closed with:", remoteId)
-                        setConnectedPeers(prev => prev.filter(id => id !== remoteId))
+                        setConnectedPeers(prev => {
+                            const newPeers = prev.filter(id => id !== remoteId)
+                            setConnectionStatus(newPeers.length > 0 ? `Connected to ${newPeers.length} peer(s)` : "Disconnected")
+                            return newPeers
+                        })
                     }
 
                     dataChannel.onmessage = (event) => {
@@ -107,9 +123,7 @@ export default function P2PVideoPage() {
 
                 pc.onconnectionstatechange = () => {
                     console.log(`🔌 Connection state with ${remoteId}: ${pc.connectionState}`)
-                    if (pc.connectionState === 'connected') {
-                        setConnectionStatus(`Connected to ${connectedPeers.length + 1} peer(s)`)
-                    } else if (pc.connectionState === 'failed') {
+                    if (pc.connectionState === 'failed') {
                         setConnectionStatus('Connection failed')
                     }
                 }
@@ -258,7 +272,11 @@ export default function P2PVideoPage() {
                     delete peersRef.current[peerId]
                     delete dataChannelsRef.current[peerId]
                 }
-                setConnectedPeers(prev => prev.filter(id => id !== peerId))
+                setConnectedPeers(prev => {
+                    const newPeers = prev.filter(id => id !== peerId)
+                    setConnectionStatus(newPeers.length > 0 ? `Connected to ${newPeers.length} peer(s)` : "Disconnected")
+                    return newPeers
+                })
             })
         }
 
