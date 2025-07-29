@@ -3,9 +3,9 @@
         "name": "test",
         "description": "test",
         "clientCount": 2,
-        "videoClientCount": 1,
-        "duration": 15000,
-        "clientCreationDelay": 1000,
+        "videoClientCount": 3,
+        "duration": 20000,
+        "clientCreationDelay": 0,
         "videoClientCreationDelay": 2000,
         "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
     },
