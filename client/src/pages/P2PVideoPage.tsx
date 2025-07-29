@@ -30,6 +30,9 @@ export default function P2PVideoPage() {
     const dataChannelsRef = useRef<Record<string, RTCDataChannel>>({})
 
     useEffect(() => {
+        // Capture ref values at effect start to avoid stale closure warnings
+        const peers = peersRef.current
+        
         const start = async () => {
             const sock = io("http://localhost:3001")
             socketRef.current = sock
@@ -308,7 +311,10 @@ export default function P2PVideoPage() {
                 sock.disconnect()
                 console.log("Disconnected from signaling server")
             }
-            Object.values(peersRef.current).forEach((pc) => pc.close())
+            
+            // Use captured peers value to avoid stale closure warning
+            Object.values(peers).forEach((pc) => pc.close())
+            
             setConnectionStatus("Disconnected")
             setPlayers({})
             setConnectedPeers([])

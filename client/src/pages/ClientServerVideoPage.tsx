@@ -113,7 +113,7 @@ export default function ClientServerVideoPage() {
 
         // Handle WebRTC stream availability notifications
         const playerConnections = new Map<string, RTCPeerConnection>()
-        ;(window as any).playerConnections = playerConnections
+        ;(window as unknown).playerConnections = playerConnections
 
         sock.on("webrtc-stream-available", (data: { playerId: string; playerName: string }) => {
             console.log("📺 WebRTC stream available from:", data.playerName, data.playerId.substring(0, 8))
@@ -239,7 +239,7 @@ export default function ClientServerVideoPage() {
             console.log(`📊 Legacy frame data received from ${data.playerId.substring(0, 8)}: ${data.chunk.byteLength} bytes`)
         })
 
-        sock.on("disconnect", (reason: any) => {
+        sock.on("disconnect", (reason: string) => {
             console.log("❌ Disconnected from client-server, reason:", reason)
             setConnectionStatus(`Disconnected: ${reason}`)
             
@@ -251,12 +251,12 @@ export default function ClientServerVideoPage() {
             playerConnections.clear()
         })
 
-        sock.on("connect_error", (error: any) => {
+        sock.on("connect_error", (error: Error) => {
             console.error("💥 Connection error:", error)
             setConnectionStatus(`Connection Error: ${error.message}`)
         })
 
-        sock.on("reconnect", (attemptNumber: any) => {
+        sock.on("reconnect", (attemptNumber: number) => {
             console.log("🔄 Reconnected after", attemptNumber, "attempts")
             sock.emit("registerAsViewer")
             setConnectionStatus("Reconnected as viewer - Waiting for streams...")
@@ -271,12 +271,7 @@ export default function ClientServerVideoPage() {
                 console.log(`🚫 Cleaned up WebRTC connection to player: ${playerId.substring(0, 8)}`)
             })
             playerConnections.clear()
-            ;(window as any).playerConnections = null
-            
-            // Stop all media tracks
-            Object.values(videoStreams).forEach(stream => {
-                stream.getTracks().forEach(track => track.stop())
-            })
+            ;(window as unknown).playerConnections = null
             
             sock.disconnect()
             setConnectionStatus("Disconnected")

@@ -49,7 +49,7 @@ export default function ClientServerClientPage() {
 
         // WebRTC signaling handlers - handle multiple viewer connections
         const viewerConnections = new Map<string, RTCPeerConnection>()
-        ;(window as any).viewerConnections = viewerConnections
+        ;(window as unknown).viewerConnections = viewerConnections
 
         sock.on("webrtc-answer", (data: { viewerId: string; answer: RTCSessionDescriptionInit }) => {
             const pc = viewerConnections.get(data.viewerId)
@@ -126,11 +126,11 @@ export default function ClientServerClientPage() {
                 console.log(`🚫 Closed connection to viewer: ${viewerId}`)
             })
             viewerConnections.clear()
-            ;(window as any).viewerConnections = null
+            ;(window as unknown).viewerConnections = null
             
             sock.disconnect()
         }
-    }, [])
+    }, [myId])
 
     useEffect(() => {
         const sendPosition = () => {
@@ -166,7 +166,7 @@ export default function ClientServerClientPage() {
                 console.log('🎥 Stream created:', stream)
                 console.log('📊 Stream tracks:', stream.getTracks())
 
-                let frameInterval: number | null = null
+                const frameInterval: number | null = null
 
                 // Notify server that video stream is available (WebRTC approach)
                 if (socket && myId && canvasStreamRef.current) {
