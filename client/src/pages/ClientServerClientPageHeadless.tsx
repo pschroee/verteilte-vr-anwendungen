@@ -286,7 +286,7 @@ export default function ClientServerClientPageHeadless() {
                 fontSize: '12px',
                 borderRadius: '5px'
             }}>
-                <div>Client-Server Status: {myId ? 'Connected' : 'Connecting'}</div>
+                <div data-testid="connection-status">Client-Server Status: {myId ? 'Connected' : 'Connecting'}</div>
                 <div>Server: localhost:3000</div>
                 <div>Players: {Object.keys(players).length}</div>
                 <div>My ID: {myId?.substring(0, 8) || 'N/A'}</div>
