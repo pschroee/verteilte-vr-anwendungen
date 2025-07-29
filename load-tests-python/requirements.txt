@@ -1,0 +1,39 @@
+# Python Load Testing Framework for VR Streaming
+# Using Playwright for real browser automation (2025 best practice)
+
+# Core automation framework
+playwright==1.48.0
+
+# Data processing and analysis
+pandas==2.2.3
+numpy==2.0.2
+
+# Statistical analysis
+scipy==1.14.1
+matplotlib==3.9.2
+seaborn==0.13.2
+
+# Report generation
+jinja2==3.1.4
+markdown==3.7.0
+
+# Async support
+asyncio-throttle==1.0.2
+aiofiles==24.1.0
+
+# Configuration management
+pydantic==2.9.2
+pydantic-settings==2.5.2
+
+# Logging and progress
+rich==13.8.1
+tqdm==4.66.5
+
+# HTTP requests for health checks
+httpx==0.27.2
+
+# Process management
+psutil==6.0.0
+
+# JSON handling
+orjson==3.10.7

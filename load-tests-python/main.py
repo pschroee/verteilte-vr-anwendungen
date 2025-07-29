@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""
+Python VR Load Testing Framework
+Main entry point for running VR streaming performance tests
+"""
+
+import asyncio
+import logging
+import json
+import sys
+import argparse
+from pathlib import Path
+from datetime import datetime
+from typing import List, Dict, Optional
+import traceback
+
+# Setup logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.StreamHandler(sys.stdout),
+        logging.FileHandler('load_test.log')
+    ]
+)
+
+logger = logging.getLogger(__name__)
+
+# Add src to path
+sys.path.insert(0, str(Path(__file__).parent / 'src'))
+
+from src.models import TestScenario, BrowserConfig, Architecture, ClientType, TestResult, ComparisonResult
+from src.browser_manager import BrowserManager
+from src.server_manager import ServerManager
+
+class LoadTestOrchestrator:
+    """Main orchestrator for VR load testing"""
+    
+    def __init__(self, project_root: Path):
+        self.project_root = project_root
+        self.scenarios: List[TestScenario] = []
+        self.browser_config = BrowserConfig(
+            headless=True,
+            window_width=1280,
+            window_height=720,
+            timeout=60000
+        )
+        self.results: List[TestResult] = []
+        
+    def load_scenarios(self) -> bool:
+        """Load test scenarios from config file"""
+        scenarios_file = Path(__file__).parent / 'config' / 'scenarios.json'
+        
+        try:
+            with open(scenarios_file, 'r') as f:
+                scenarios_data = json.load(f)
+            
+            self.scenarios = []
+            for scenario_data in scenarios_data:
+                scenario = TestScenario(
+                    name=scenario_data['name'],
+                    description=scenario_data['description'],
+                    client_count=scenario_data['clientCount'],
+                    duration=scenario_data['duration'],
+                    player_ratio=scenario_data['playerRatio'],
+                    metrics=scenario_data['metrics']
+                )
+                self.scenarios.append(scenario)
+            
+            logger.info(f"📋 Loaded {len(self.scenarios)} test scenarios")
+            return True
+            
+        except Exception as e:
+            logger.error(f"❌ Failed to load scenarios: {e}")
+            return False
+    
+    async def run_single_test(self, scenario: TestScenario, architecture: Architecture) -> Optional[TestResult]:
+        """Run a single test scenario"""
+        logger.info(f"🧪 Running {scenario.name} for {architecture.value}")
+        logger.info(f"📊 Test config: {scenario.client_count} clients, {scenario.duration/1000}s duration")
+        
+        result = TestResult(
+            scenario_name=scenario.name,
+            architecture=architecture,
+            start_time=datetime.now()
+        )
+        
+        # Create browser manager
+        browser_manager = BrowserManager(self.browser_config)
+        
+        # Add metrics callback
+        browser_manager.add_metrics_callback(lambda metrics: result.add_metric(metrics))
+        
+        try:
+            # Start browser manager
+            await browser_manager.start()
+            
+            # Calculate client types
+            player_count = int(scenario.client_count * scenario.player_ratio)
+            viewer_count = scenario.client_count - player_count
+            
+            logger.info(f"👥 Creating {player_count} players and {viewer_count} viewers")
+            
+            # Create client URLs
+            base_urls = {
+                Architecture.P2P: {
+                    ClientType.PLAYER: 'http://localhost:5173/p2p-client',
+                    ClientType.VIEWER: 'http://localhost:5173/p2p-video'
+                },
+                Architecture.CLIENT_SERVER: {
+                    ClientType.PLAYER: 'http://localhost:5173/clientserver-client',
+                    ClientType.VIEWER: 'http://localhost:5173/clientserver-video'
+                }
+            }
+            
+            # Create players
+            player_tasks = []
+            for i in range(player_count):
+                client_id = f"player-{i+1}"
+                url = base_urls[architecture][ClientType.PLAYER]
+                task = browser_manager.create_client(client_id, url, architecture, ClientType.PLAYER)
+                player_tasks.append(task)
+            
+            # Create viewers
+            viewer_tasks = []
+            for i in range(viewer_count):
+                client_id = f"viewer-{i+1}"
+                url = base_urls[architecture][ClientType.VIEWER]
+                task = browser_manager.create_client(client_id, url, architecture, ClientType.VIEWER)
+                viewer_tasks.append(task)
+            
+            # Wait for all clients to be created
+            logger.info("⏳ Creating all clients...")
+            player_results = await asyncio.gather(*player_tasks, return_exceptions=True)
+            viewer_results = await asyncio.gather(*viewer_tasks, return_exceptions=True)
+            
+            # Count successful clients
+            successful_players = sum(1 for r in player_results if r is True)
+            successful_viewers = sum(1 for r in viewer_results if r is True)
+            total_successful = successful_players + successful_viewers
+            
+            logger.info(f"✅ Created {total_successful}/{scenario.client_count} clients successfully")
+            logger.info(f"   Players: {successful_players}/{player_count}")
+            logger.info(f"   Viewers: {successful_viewers}/{viewer_count}")
+            
+            if total_successful == 0:
+                raise Exception("No clients were created successfully")
+            
+            # Run test for specified duration
+            logger.info(f"⏱️ Running test for {scenario.duration/1000} seconds...")
+            await asyncio.sleep(scenario.duration / 1000)
+            
+            result.end_time = datetime.now()
+            result.success = True
+            
+            logger.info(f"✅ Test completed: {len(result.metrics)} metrics collected")
+            
+        except Exception as e:
+            logger.error(f"❌ Test failed: {e}")
+            result.end_time = datetime.now()
+            result.success = False
+            result.error_message = str(e)
+            
+        finally:
+            # Clean up browser manager
+            try:
+                await browser_manager.stop()
+            except Exception as e:
+                logger.warning(f"Error stopping browser manager: {e}")
+        
+        # Calculate summary statistics
+        result.calculate_summary_stats()
+        
+        return result
+    
+    async def run_comparison_test(self, scenario_name: Optional[str] = None) -> List[ComparisonResult]:
+        """Run comparison tests between P2P and Client-Server architectures"""
+        logger.info("🚀 Starting VR streaming architecture comparison tests")
+        
+        # Filter scenarios
+        scenarios_to_run = self.scenarios
+        if scenario_name:
+            scenarios_to_run = [s for s in self.scenarios if s.name == scenario_name]
+            if not scenarios_to_run:
+                logger.error(f"❌ Scenario '{scenario_name}' not found")
+                return []
+        
+        comparison_results = []
+        
+        # Start server manager
+        server_manager = ServerManager(self.project_root)
+        server_started = await server_manager.start_all_servers()
+        
+        if not server_started:
+            logger.error("❌ Failed to start servers")
+            return []
+        
+        try:
+            for scenario in scenarios_to_run:
+                logger.info(f"\n🎯 Running scenario: {scenario.name}")
+                logger.info(f"📝 Description: {scenario.description}")
+                
+                # Run P2P test
+                p2p_result = await self.run_single_test(scenario, Architecture.P2P)
+                if not p2p_result or not p2p_result.success:
+                    logger.error(f"❌ P2P test failed for {scenario.name}")
+                    continue
+                
+                # Wait between tests
+                logger.info("⏸️ Waiting 10 seconds between architecture tests...")
+                await asyncio.sleep(10)
+                
+                # Run Client-Server test
+                cs_result = await self.run_single_test(scenario, Architecture.CLIENT_SERVER)
+                if not cs_result or not cs_result.success:
+                    logger.error(f"❌ Client-Server test failed for {scenario.name}")
+                    continue
+                
+                # Create comparison result
+                comparison = ComparisonResult(
+                    scenario_name=scenario.name,
+                    p2p_result=p2p_result,
+                    clientserver_result=cs_result
+                )
+                comparison.calculate_comparison()
+                comparison_results.append(comparison)
+                
+                # Log quick summary
+                logger.info(f"📊 {scenario.name} Results:")
+                logger.info(f"   P2P: {p2p_result.summary_stats.get('latency_mean', 0):.1f}ms latency")
+                logger.info(f"   C-S: {cs_result.summary_stats.get('latency_mean', 0):.1f}ms latency")
+                
+        finally:
+            # Stop servers
+            await server_manager.stop_all_servers()
+        
+        return comparison_results
+    
+    def save_results(self, comparison_results: List[ComparisonResult]):
+        """Save test results to files"""
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        results_dir = Path(__file__).parent / 'results'
+        results_dir.mkdir(exist_ok=True)
+        
+        # Save raw results as JSON
+        raw_data = []
+        for comp in comparison_results:
+            raw_data.append({
+                'scenario': comp.scenario_name,
+                'p2p_metrics': [m.to_dict() for m in comp.p2p_result.metrics],
+                'clientserver_metrics': [m.to_dict() for m in comp.clientserver_result.metrics],
+                'comparison_stats': comp.comparison_stats,
+                'statistical_tests': comp.statistical_tests
+            })
+        
+        raw_file = results_dir / f'raw_results_{timestamp}.json'
+        with open(raw_file, 'w') as f:
+            json.dump(raw_data, f, indent=2, default=str)
+        
+        logger.info(f"💾 Results saved to {raw_file}")
+        
+        # Generate summary report
+        self._generate_summary_report(comparison_results, results_dir / f'summary_{timestamp}.md')
+    
+    def _generate_summary_report(self, comparison_results: List[ComparisonResult], output_file: Path):
+        """Generate a markdown summary report"""
+        with open(output_file, 'w') as f:
+            f.write("# VR Streaming Architecture Comparison Results\n\n")
+            f.write(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n")
+            
+            for comp in comparison_results:
+                f.write(f"## {comp.scenario_name}\n\n")
+                
+                # Latency comparison
+                latency_stats = comp.comparison_stats.get('latency', {})
+                f.write(f"**Latency:**\n")
+                f.write(f"- P2P: {latency_stats.get('p2p_mean', 0):.1f}ms\n")
+                f.write(f"- Client-Server: {latency_stats.get('clientserver_mean', 0):.1f}ms\n")
+                f.write(f"- Winner: {latency_stats.get('winner', 'N/A')}\n")
+                f.write(f"- Improvement: {latency_stats.get('improvement_percent', 0):.1f}%\n\n")
+                
+                # Statistical significance
+                latency_test = comp.statistical_tests.get('latency', {})
+                p_value = latency_test.get('p_value', 1.0)
+                f.write(f"**Statistical Significance:**\n")
+                f.write(f"- p-value: {p_value:.4f}\n")
+                f.write(f"- Significant: {'Yes' if p_value < 0.05 else 'No'}\n")
+                f.write(f"- Effect size: {latency_test.get('effect_size', 0):.3f}\n\n")
+        
+        logger.info(f"📄 Summary report saved to {output_file}")
+
+async def main():
+    """Main entry point"""
+    parser = argparse.ArgumentParser(description='Python VR Load Testing Framework')
+    parser.add_argument('command', choices=['comparison', 'single'], help='Test command to run')
+    parser.add_argument('--scenario', help='Specific scenario to run (for single command)')
+    parser.add_argument('--architecture', choices=['p2p', 'clientserver'], help='Architecture to test (for single command)')
+    parser.add_argument('--debug', action='store_true', help='Enable debug logging')
+    
+    args = parser.parse_args()
+    
+    if args.debug:
+        logging.getLogger().setLevel(logging.DEBUG)
+    
+    # Initialize orchestrator
+    project_root = Path(__file__).parent.parent
+    orchestrator = LoadTestOrchestrator(project_root)
+    
+    # Load scenarios
+    if not orchestrator.load_scenarios():
+        sys.exit(1)
+    
+    try:
+        if args.command == 'comparison':
+            # Run comparison tests
+            results = await orchestrator.run_comparison_test(args.scenario)
+            if results:
+                orchestrator.save_results(results)
+                logger.info(f"🎉 Comparison complete! Tested {len(results)} scenarios")
+            else:
+                logger.error("❌ No results generated")
+                sys.exit(1)
+                
+        elif args.command == 'single':
+            if not args.scenario or not args.architecture:
+                logger.error("❌ Single command requires --scenario and --architecture")
+                sys.exit(1)
+            
+            scenario = next((s for s in orchestrator.scenarios if s.name == args.scenario), None)
+            if not scenario:
+                logger.error(f"❌ Scenario '{args.scenario}' not found")
+                sys.exit(1)
+            
+            architecture = Architecture.P2P if args.architecture == 'p2p' else Architecture.CLIENT_SERVER
+            
+            # Start servers
+            server_manager = ServerManager(project_root)
+            await server_manager.start_all_servers()
+            
+            try:
+                result = await orchestrator.run_single_test(scenario, architecture)
+                if result and result.success:
+                    logger.info(f"✅ Test completed successfully")
+                    logger.info(f"📊 Collected {len(result.metrics)} metrics")
+                else:
+                    logger.error("❌ Test failed")
+                    sys.exit(1)
+            finally:
+                await server_manager.stop_all_servers()
+                
+    except KeyboardInterrupt:
+        logger.info("⏹️ Test interrupted by user")
+        sys.exit(1)
+    except Exception as e:
+        logger.error(f"❌ Unexpected error: {e}")
+        logger.debug(traceback.format_exc())
+        sys.exit(1)
+
+if __name__ == '__main__':
+    asyncio.run(main())
