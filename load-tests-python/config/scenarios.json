@@ -2,11 +2,11 @@
     {
         "name": "test",
         "description": "test",
-        "clientCount": 2,
-        "videoClientCount": 1,
+        "clientCount": 4,
+        "videoClientCount": 2,
         "duration": 20000,
         "clientCreationDelay": 0,
-        "videoClientCreationDelay": 2000,
+        "videoClientCreationDelay": 0,
         "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
     },
     {

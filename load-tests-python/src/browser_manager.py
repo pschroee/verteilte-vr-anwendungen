@@ -40,21 +40,8 @@ class BrowserManager:
         self.metrics_callbacks: List[Callable[[ClientMetrics], None]] = []
 
     async def start(self):
-        """Initialize Playwright and browser"""
+        """Initialize Playwright"""
         logger.info("🚀 Starting browser manager with Playwright")
-
-        # Set environment variables for GPU acceleration
-        import os
-
-        os.environ["LIBGL_ALWAYS_INDIRECT"] = "0"  # Use direct rendering
-        os.environ["__GL_SYNC_TO_VBLANK"] = "0"  # Disable vsync for better performance
-        os.environ["MESA_GL_VERSION_OVERRIDE"] = "4.5"  # Force higher GL version
-        os.environ["MESA_GLSL_VERSION_OVERRIDE"] = "450"  # Force higher GLSL version
-
-        # Force Chrome to use hardware acceleration
-        os.environ["CHROME_FLAGS"] = (
-            "--enable-gpu --use-gl=desktop --enable-webgl --enable-webgl2"
-        )
 
         self.playwright = async_playwright()
         self.playwright_instance = await self.playwright.start()
