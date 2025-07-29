@@ -303,6 +303,60 @@ class LoadTestOrchestrator:
                 f.write(f"- Effect size: {latency_test.get('effect_size', 0):.3f}\n\n")
         
         logger.info(f"📄 Summary report saved to {output_file}")
+    
+    def print_single_test_results(self, result: TestResult):
+        """Print detailed results for a single test to console"""
+        print("\n" + "="*80)
+        print(f"🎯 TEST RESULTS: {result.scenario_name} - {result.architecture.value.upper()}")
+        print("="*80)
+        
+        # Test overview
+        duration = result.get_duration()
+        print(f"📊 Test Duration: {duration:.2f} seconds")
+        print(f"📈 Total Metrics Collected: {len(result.metrics)}")
+        print(f"✅ Test Status: {'SUCCESS' if result.success else 'FAILED'}")
+        if result.error_message:
+            print(f"❌ Error: {result.error_message}")
+        
+        if not result.summary_stats:
+            print("⚠️  No summary statistics available")
+            return
+            
+        print(f"\n📊 PERFORMANCE METRICS")
+        print("-" * 40)
+        
+        # Latency stats
+        print(f"🔄 Latency:")
+        print(f"   Average: {result.summary_stats.get('latency_mean', 0):.2f}ms")
+        print(f"   Std Dev: {result.summary_stats.get('latency_stdev', 0):.2f}ms")
+        
+        # Bandwidth stats  
+        print(f"📡 Bandwidth:")
+        print(f"   Average: {result.summary_stats.get('bandwidth_mean', 0):.2f} Mbps")
+        print(f"   Std Dev: {result.summary_stats.get('bandwidth_stdev', 0):.2f} Mbps")
+        
+        # Frame rate stats
+        print(f"🎥 Frame Rate:")
+        print(f"   Average: {result.summary_stats.get('frame_rate_mean', 0):.1f} fps")
+        print(f"   Std Dev: {result.summary_stats.get('frame_rate_stdev', 0):.1f} fps")
+        
+        # Resource usage stats
+        print(f"💻 CPU Usage:")
+        print(f"   Average: {result.summary_stats.get('cpu_mean', 0):.1f}%")
+        print(f"   Std Dev: {result.summary_stats.get('cpu_stdev', 0):.1f}%")
+        
+        print(f"🧠 Memory Usage:")
+        print(f"   Average: {result.summary_stats.get('memory_mean', 0):.1f} MB")
+        print(f"   Std Dev: {result.summary_stats.get('memory_stdev', 0):.1f} MB")
+        
+        # Connection stats
+        print(f"🔗 Connection:")
+        print(f"   Success Rate: {result.summary_stats.get('connection_success_rate', 0):.1f}%")
+        print(f"   Unique Clients: {result.summary_stats.get('unique_clients', 0)}")
+        
+        print("="*80)
+        print("✨ Single test completed!")
+        print("="*80 + "\n")
 
 async def main():
     """Main entry point"""
@@ -310,6 +364,7 @@ async def main():
     parser.add_argument('command', choices=['comparison', 'single'], help='Test command to run')
     parser.add_argument('--scenario', help='Specific scenario to run (for single command)')
     parser.add_argument('--architecture', choices=['p2p', 'clientserver'], help='Architecture to test (for single command)')
+    parser.add_argument('--save', action='store_true', help='Save single test results to file (single command only)')
     parser.add_argument('--debug', action='store_true', help='Enable debug logging')
     
     args = parser.parse_args()
@@ -355,10 +410,26 @@ async def main():
             try:
                 result = await orchestrator.run_single_test(scenario, architecture)
                 if result and result.success:
-                    logger.info(f"✅ Test completed successfully")
-                    logger.info(f"📊 Collected {len(result.metrics)} metrics")
+                    # Print detailed results to console
+                    orchestrator.print_single_test_results(result)
+                    
+                    # Save to file if requested
+                    if args.save:
+                        # Create a mock comparison result for saving
+                        from src.models import ComparisonResult
+                        dummy_result = ComparisonResult(
+                            scenario_name=result.scenario_name,
+                            p2p_result=result if architecture == Architecture.P2P else None,
+                            clientserver_result=result if architecture == Architecture.CLIENT_SERVER else None
+                        )
+                        orchestrator.save_results([dummy_result])
+                        logger.info(f"💾 Results saved to files")
+                        
+                    logger.info(f"✅ Single test completed successfully with {len(result.metrics)} metrics")
                 else:
                     logger.error("❌ Test failed")
+                    if result and result.error_message:
+                        logger.error(f"Error details: {result.error_message}")
                     sys.exit(1)
             finally:
                 await server_manager.stop_all_servers()
