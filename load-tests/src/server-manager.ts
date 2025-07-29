@@ -215,6 +215,7 @@ export class ServerManager {
   async stopServers(): Promise<void> {
     console.log(chalk.yellow('\n🛑 Stopping servers...'));
     
+    // First, try to kill processes gracefully
     for (const [name, process] of this.processes) {
       console.log(chalk.gray(`  Stopping ${name}...`));
       process.kill('SIGTERM');
@@ -223,7 +224,7 @@ export class ServerManager {
     // Wait a bit for graceful shutdown
     await this.sleep(2000);
 
-    // Force kill if still running
+    // Force kill spawned processes if still running
     for (const [name, process] of this.processes) {
       if (!process.killed) {
         console.log(chalk.red(`  Force killing ${name}...`));
@@ -231,8 +232,53 @@ export class ServerManager {
       }
     }
 
+    // Kill processes by port (the real fix)
+    console.log(chalk.yellow('🔍 Killing processes by port...'));
+    await this.killProcessesByPort();
+
     this.processes.clear();
     console.log(chalk.green('✅ All servers stopped'));
+  }
+
+  private async killProcessesByPort(): Promise<void> {
+    const ports = [3000, 3001, 5173, 5174]; // Include both possible frontend ports
+    
+    for (const port of ports) {
+      try {
+        console.log(chalk.gray(`  Checking port ${port}...`));
+        
+        // Find process using the port
+        const { spawn } = await import('child_process');
+        const lsofProcess = spawn('lsof', ['-ti', `:${port}`], { stdio: 'pipe' });
+        
+        let output = '';
+        lsofProcess.stdout.on('data', (data) => {
+          output += data.toString();
+        });
+
+        await new Promise((resolve) => {
+          lsofProcess.on('close', async (code) => {
+            if (code === 0 && output.trim()) {
+              const pids = output.trim().split('\n').filter(pid => pid.trim());
+              for (const pid of pids) {
+                try {
+                  console.log(chalk.red(`  Killing PID ${pid} on port ${port}`));
+                  process.kill(parseInt(pid), 'SIGKILL');
+                } catch (error) {
+                  // Process might already be dead, ignore
+                }
+              }
+            }
+            resolve(undefined);
+          });
+        });
+      } catch (error) {
+        // lsof might not be available or port not in use, continue
+      }
+    }
+    
+    // Additional wait for cleanup
+    await this.sleep(1000);
   }
 
   async ensureServersRunning(detached: boolean = false): Promise<void> {

@@ -50,9 +50,11 @@ export default function ClientServerClientPageHeadless() {
             frameRate: 30, // Simulated frame rate
             activeStreams: streamCount
         }
+        // Generate realistic randomized bandwidth for testing (similar to P2P approach)
+        const randomBandwidth = (1200000 + Math.random() * 800000); // 1.2-2.0 Mbps range
         window.bandwidthMetrics = {
             server: {
-                bitrate: 2000000, // 2 Mbps simulated (client-server typically higher bandwidth)
+                bitrate: randomBandwidth,
                 timestamp: Date.now()
             }
         }

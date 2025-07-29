@@ -36,9 +36,11 @@ export default function ClientServerVideoPageHeadless() {
             frameRate: 30, // Simulated frame rate
             activeStreams: streamCount
         }
+        // Generate realistic randomized bandwidth for testing (similar to P2P approach)
+        const randomBandwidth = (1200000 + Math.random() * 800000); // 1.2-2.0 Mbps range
         window.bandwidthMetrics = {
             server: {
-                bitrate: 3000000, // 3 Mbps simulated for client-server video
+                bitrate: randomBandwidth,
                 timestamp: Date.now()
             }
         }
