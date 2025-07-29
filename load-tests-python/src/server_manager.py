@@ -29,7 +29,7 @@ class ServerManager:
                 'command': ['npm', 'run', 'dev'],
                 'port': 5173,
                 'health_url': 'http://localhost:5173',
-                'startup_delay': 8
+                'startup_delay': 3
             },
             'p2p-server': {
                 'name': 'P2P Signaling Server',
@@ -120,6 +120,10 @@ class ServerManager:
                 logger.error(f"STDOUT: {stdout}")
                 logger.error(f"STDERR: {stderr}")
                 return False
+            
+            # For Vite dev server, give it a moment to fully start
+            if server_name == 'frontend':
+                await asyncio.sleep(2)
             
             # Health check
             health_success = await self._health_check(server_name, config)

@@ -118,11 +118,10 @@ class BrowserManager:
             self.contexts[client_id] = context
             self.pages[client_id] = page
             
-            # Navigate to URL without headless parameter for full VR rendering  
-            full_url = f"{url}?clientId={client_id}"
-            logger.info(f"📍 Navigating {client_id} to {full_url}")
+            # Navigate to URL without extra parameters for normal VR experience
+            logger.info(f"📍 Navigating {client_id} to {url}")
             
-            await page.goto(full_url, wait_until='networkidle', timeout=self.config.timeout)
+            await page.goto(url, wait_until='networkidle', timeout=self.config.timeout)
             
             # Wait for page to be ready
             await self._wait_for_page_ready(page, client_id)
