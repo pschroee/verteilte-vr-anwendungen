@@ -26,7 +26,7 @@ async function quickTest() {
     const p2pTest = new P2PLoadTest();
     const p2pResult = await Promise.race([
       p2pTest.runTest(p2pConfig),
-      createTimeout(30000) // 30 second timeout
+      createTimeout(45000) // 45 second timeout for DevTools issues
     ]);
 
     console.log(chalk.green(`✅ P2P Test Complete: ${p2pResult.aggregatedMetrics.clientCount} clients, ${p2pResult.rawMetrics.length} metrics`));
@@ -53,7 +53,7 @@ async function quickTest() {
     const clientServerTest = new ClientServerLoadTest();
     const clientServerResult = await Promise.race([
       clientServerTest.runTest(clientServerConfig),
-      createTimeout(30000) // 30 second timeout
+      createTimeout(45000) // 45 second timeout for DevTools issues
     ]);
 
     console.log(chalk.green(`✅ Client-Server Test Complete: ${clientServerResult.aggregatedMetrics.clientCount} clients, ${clientServerResult.rawMetrics.length} metrics`));
