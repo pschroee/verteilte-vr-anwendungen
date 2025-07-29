@@ -15,8 +15,8 @@ async function quickTest() {
       duration: 10000, // 10 seconds
       playerRatio: 1.0,
       urls: {
-        p2pClient: 'http://localhost:5173/p2p-client',
-        p2pVideo: 'http://localhost:5173/p2p-video'
+        p2pClient: 'http://localhost:5173/p2p-client?headless=true',
+        p2pVideo: 'http://localhost:5173/p2p-video?headless=true'
       },
       warmupTime: 5000, // 5 seconds warmup
       cooldownTime: 2000,
@@ -42,8 +42,8 @@ async function quickTest() {
       duration: 10000, // 10 seconds
       playerRatio: 1.0,
       urls: {
-        clientServerClient: 'http://localhost:5173/clientserver-client',
-        clientServerVideo: 'http://localhost:5173/clientserver-video'
+        clientServerClient: 'http://localhost:5173/clientserver-client?headless=true',
+        clientServerVideo: 'http://localhost:5173/clientserver-video?headless=true'
       },
       warmupTime: 5000, // 5 seconds warmup
       cooldownTime: 2000,
