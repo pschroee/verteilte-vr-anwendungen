@@ -137,7 +137,7 @@ class BrowserManager:
             await self._cleanup_client(client_id)
             return False
     
-    async def _wait_for_page_ready(self, page: Page, client_id: str, max_wait: int = 30):
+    async def _wait_for_page_ready(self, page: Page, client_id: str, max_wait: int = 5):
         """Wait for page to be ready for testing"""
         logger.info(f"⏳ Waiting for {client_id} page to be ready...")
         
