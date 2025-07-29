@@ -95,14 +95,18 @@ io.on("connection", (socket) => {
             activeStreams.add(socket.id)
             console.log(`📹 Video stream started for player: ${players[socket.id].name} (${socket.id})`)
             
-            // Notify all viewers about the new stream
+            // Notify all viewers about the new WebRTC stream and trigger viewer requests
             viewers.forEach(viewerId => {
                 const viewerSocket = io.sockets.sockets.get(viewerId)
                 if (viewerSocket) {
-                    viewerSocket.emit("videoStreamAvailable", {
+                    // Notify viewer that stream is available
+                    viewerSocket.emit("webrtc-stream-available", {
                         playerId: socket.id,
                         playerName: players[socket.id].name
                     })
+                    
+                    // Trigger viewer to request stream connection
+                    socket.emit("viewer-request-stream", { viewerId })
                 }
             })
         }
@@ -125,7 +129,74 @@ io.on("connection", (socket) => {
         }
     })
 
-    // Handle video stream data (simplified - in reality you'd need proper encoding/decoding)
+    // WebRTC signaling relay - Server acts as signaling hub between players and viewers
+    socket.on("webrtc-offer", (data: { playerId: string; offer: RTCSessionDescriptionInit; targetViewerId?: string }) => {
+        console.log(`🤝 Received WebRTC offer from player: ${players[socket.id]?.name} (${socket.id})`)
+        
+        if (data.targetViewerId) {
+            // Direct offer to specific viewer
+            const viewerSocket = io.sockets.sockets.get(data.targetViewerId)
+            if (viewerSocket) {
+                viewerSocket.emit("webrtc-offer", {
+                    playerId: socket.id,
+                    PlayerName: players[socket.id]?.name,
+                    offer: data.offer
+                })
+                console.log(`📤 Relayed WebRTC offer to viewer: ${data.targetViewerId}`)
+            }
+        } else {
+            // Broadcast offer to all viewers (they can choose to accept)
+            viewers.forEach(viewerId => {
+                const viewerSocket = io.sockets.sockets.get(viewerId)
+                if (viewerSocket) {
+                    viewerSocket.emit("webrtc-offer", {
+                        playerId: socket.id,
+                        playerName: players[socket.id]?.name,
+                        offer: data.offer
+                    })
+                }
+            })
+            console.log(`📡 Broadcasted WebRTC offer to ${viewers.size} viewers`)
+        }
+    })
+
+    socket.on("webrtc-answer", (data: { playerId: string; answer: RTCSessionDescriptionInit }) => {
+        console.log(`📨 Received WebRTC answer from viewer: ${socket.id}`)
+        const playerSocket = io.sockets.sockets.get(data.playerId)
+        if (playerSocket) {
+            playerSocket.emit("webrtc-answer", { 
+                viewerId: socket.id,
+                answer: data.answer 
+            })
+            console.log(`📤 Relayed WebRTC answer to player: ${data.playerId}`)
+        }
+    })
+
+    socket.on("webrtc-ice-candidate", (data: { playerId?: string; viewerId?: string; candidate: RTCIceCandidateInit }) => {
+        console.log(`🧊 Received ICE candidate from: ${socket.id}`)
+        
+        if (data.playerId) {
+            // ICE candidate from viewer to player
+            const playerSocket = io.sockets.sockets.get(data.playerId)
+            if (playerSocket) {
+                playerSocket.emit("webrtc-ice-candidate", { 
+                    viewerId: socket.id, 
+                    candidate: data.candidate 
+                })
+            }
+        } else if (data.viewerId) {
+            // ICE candidate from player to viewer
+            const viewerSocket = io.sockets.sockets.get(data.viewerId)
+            if (viewerSocket) {
+                viewerSocket.emit("webrtc-ice-candidate", { 
+                    playerId: socket.id, 
+                    candidate: data.candidate 
+                })
+            }
+        }
+    })
+
+    // Legacy frame-based video streaming (keeping for fallback)
     socket.on("videoStreamData", (data: { chunk: ArrayBuffer; metadata?: any }) => {
         if (players[socket.id] && activeStreams.has(socket.id)) {
             const bytesReceived = data.chunk.byteLength

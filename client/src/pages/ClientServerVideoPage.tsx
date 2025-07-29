@@ -111,52 +111,88 @@ export default function ClientServerVideoPage() {
             })
         })
 
-        // Handle video stream availability notifications - SIMPLIFIED
-        sock.on("videoStreamAvailable", (data: { playerId: string; playerName: string }) => {
-            console.log("📺 Video stream available from:", data.playerName, data.playerId.substring(0, 8))
+        // Handle WebRTC stream availability notifications
+        const playerConnections = new Map<string, RTCPeerConnection>()
+        ;(window as any).playerConnections = playerConnections
+
+        sock.on("webrtc-stream-available", (data: { playerId: string; playerName: string }) => {
+            console.log("📺 WebRTC stream available from:", data.playerName, data.playerId.substring(0, 8))
+            // Connection will be established when we receive the offer
+        })
+
+        // Handle WebRTC offers from players
+        sock.on("webrtc-offer", async (data: { playerId: string; playerName: string; offer: RTCSessionDescriptionInit }) => {
+            console.log(`🤝 Received WebRTC offer from player: ${data.playerName}`)
             
-            // Create a canvas to display received video frames
-            const canvas = document.createElement('canvas')
-            canvas.width = 640
-            canvas.height = 480
-            const ctx = canvas.getContext('2d')
+            const iceConfig = {
+                iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+            }
             
-            if (ctx) {
-                // Initialize with loading screen
-                ctx.fillStyle = '#000000'
-                ctx.fillRect(0, 0, canvas.width, canvas.height)
-                ctx.fillStyle = '#ffffff'
-                ctx.font = 'bold 28px Arial'
-                ctx.textAlign = 'center'
-                ctx.fillText(data.playerName, canvas.width / 2, canvas.height / 2 - 20)
-                ctx.font = '20px Arial'
-                ctx.fillStyle = '#cccccc'
-                ctx.fillText('Waiting for frames...', canvas.width / 2, canvas.height / 2 + 20)
-                
-                // Create image element for decoding frames
-                const img = new Image()
-                img.onload = () => {
-                    ctx.clearRect(0, 0, canvas.width, canvas.height)
-                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+            const pc = new RTCPeerConnection(iceConfig)
+            playerConnections.set(data.playerId, pc)
+            
+            // Handle incoming MediaStream
+            pc.ontrack = (event) => {
+                console.log(`📺 Received video track from player: ${data.playerName}`)
+                const [stream] = event.streams
+                if (stream) {
+                    setVideoStreams(prev => ({
+                        ...prev,
+                        [data.playerId]: stream
+                    }))
+                    console.log(`✅ Video stream added for player: ${data.playerName}`)
                 }
-                
-                // Create stream and store references
-                const stream = canvas.captureStream(30)
-                ;(stream as any)._canvas = canvas
-                ;(stream as any)._ctx = ctx
-                ;(stream as any)._img = img
-                
-                setVideoStreams(prev => ({
-                    ...prev,
-                    [data.playerId]: stream
-                }))
-                
-                console.log("✅ Created video canvas for:", data.playerName)
+            }
+            
+            // Handle ICE candidates
+            pc.onicecandidate = (event) => {
+                if (event.candidate) {
+                    sock.emit('webrtc-ice-candidate', {
+                        playerId: data.playerId,
+                        candidate: event.candidate
+                    })
+                }
+            }
+            
+            // Handle connection state changes
+            pc.onconnectionstatechange = () => {
+                console.log(`🔌 WebRTC connection to ${data.playerName}: ${pc.connectionState}`)
+            }
+            
+            // Set remote description and create answer
+            await pc.setRemoteDescription(new RTCSessionDescription(data.offer))
+            const answer = await pc.createAnswer()
+            await pc.setLocalDescription(answer)
+            
+            // Send answer back to player
+            sock.emit('webrtc-answer', {
+                playerId: data.playerId,
+                answer: answer
+            })
+            
+            console.log(`📤 Sent WebRTC answer to player: ${data.playerName}`)
+        })
+
+        // Handle ICE candidates from players
+        sock.on("webrtc-ice-candidate", (data: { playerId: string; candidate: RTCIceCandidateInit }) => {
+            const pc = playerConnections.get(data.playerId)
+            if (pc) {
+                pc.addIceCandidate(new RTCIceCandidate(data.candidate))
+                console.log(`🧊 Added ICE candidate from player: ${data.playerId.substring(0, 8)}`)
             }
         })
 
         sock.on("videoStreamUnavailable", (data: { playerId: string }) => {
             console.log("📺 Video stream no longer available from:", data.playerId.substring(0, 8))
+            
+            // Close WebRTC connection
+            const pc = playerConnections.get(data.playerId)
+            if (pc) {
+                pc.close()
+                playerConnections.delete(data.playerId)
+                console.log(`🚫 Closed WebRTC connection to player: ${data.playerId.substring(0, 8)}`)
+            }
+            
             setVideoStreams(prev => {
                 const newStreams = { ...prev }
                 if (newStreams[data.playerId]) {
@@ -176,9 +212,9 @@ export default function ClientServerVideoPage() {
             })
         })
 
-        // Handle video stream data from server - FIXED FRAME PROCESSING
+        // Legacy frame-based streaming (keeping for fallback compatibility)
         sock.on("videoStream", (data: { playerId: string; chunk: ArrayBuffer; metadata?: { width: number; height: number; timestamp: number; format: string } }) => {
-            // Update bandwidth metrics
+            // Update bandwidth metrics for legacy streams
             setBandwidthMetrics(prev => {
                 const now = Date.now()
                 const existing = prev[data.playerId]
@@ -200,40 +236,19 @@ export default function ClientServerVideoPage() {
                 }
             })
             
-            // Process frames for existing streams only
-            setVideoStreams(currentStreams => {
-                const existingStream = currentStreams[data.playerId]
-                if (existingStream && data.metadata?.format === 'jpeg') {
-                    const canvas = (existingStream as any)._canvas
-                    const ctx = (existingStream as any)._ctx
-                    const img = (existingStream as any)._img
-                    
-                    if (canvas && ctx && img) {
-                        const blob = new Blob([data.chunk], { type: 'image/jpeg' })
-                        const url = URL.createObjectURL(blob)
-                        
-                        img.onload = () => {
-                            // Clear canvas and draw new frame
-                            ctx.clearRect(0, 0, canvas.width, canvas.height)
-                            ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-                            URL.revokeObjectURL(url)
-                        }
-                        
-                        img.onerror = () => {
-                            console.error('Failed to load frame for player:', data.playerId.substring(0, 8))
-                            URL.revokeObjectURL(url)
-                        }
-                        
-                        img.src = url
-                    }
-                }
-                return currentStreams // Return unchanged streams
-            })
+            console.log(`📊 Legacy frame data received from ${data.playerId.substring(0, 8)}: ${data.chunk.byteLength} bytes`)
         })
 
         sock.on("disconnect", (reason: any) => {
             console.log("❌ Disconnected from client-server, reason:", reason)
             setConnectionStatus(`Disconnected: ${reason}`)
+            
+            // Clean up all WebRTC connections
+            playerConnections.forEach((pc, playerId) => {
+                pc.close()
+                console.log(`🚫 Closed WebRTC connection to player: ${playerId.substring(0, 8)}`)
+            })
+            playerConnections.clear()
         })
 
         sock.on("connect_error", (error: any) => {
@@ -249,9 +264,20 @@ export default function ClientServerVideoPage() {
 
         return () => {
             console.log("🧹 Cleaning up ClientServerVideoPage...")
+            
+            // Clean up all WebRTC connections
+            playerConnections.forEach((pc, playerId) => {
+                pc.close()
+                console.log(`🚫 Cleaned up WebRTC connection to player: ${playerId.substring(0, 8)}`)
+            })
+            playerConnections.clear()
+            ;(window as any).playerConnections = null
+            
+            // Stop all media tracks
             Object.values(videoStreams).forEach(stream => {
                 stream.getTracks().forEach(track => track.stop())
             })
+            
             sock.disconnect()
             setConnectionStatus("Disconnected")
             setPlayers({})

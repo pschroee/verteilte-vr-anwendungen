@@ -47,7 +47,79 @@ export default function ClientServerClientPage() {
             })
         })
 
+        // WebRTC signaling handlers - handle multiple viewer connections
+        const viewerConnections = new Map<string, RTCPeerConnection>()
+        ;(window as any).viewerConnections = viewerConnections
+
+        sock.on("webrtc-answer", (data: { viewerId: string; answer: RTCSessionDescriptionInit }) => {
+            const pc = viewerConnections.get(data.viewerId)
+            if (pc) {
+                pc.setRemoteDescription(new RTCSessionDescription(data.answer))
+                console.log(`📨 Received WebRTC answer from viewer: ${data.viewerId}`)
+            }
+        })
+
+        sock.on("webrtc-ice-candidate", (data: { viewerId: string; candidate: RTCIceCandidateInit }) => {
+            const pc = viewerConnections.get(data.viewerId)
+            if (pc) {
+                pc.addIceCandidate(new RTCIceCandidate(data.candidate))
+                console.log(`🧊 Added ICE candidate from viewer: ${data.viewerId}`)
+            }
+        })
+
+        // Handle new viewer requests
+        sock.on("viewer-request-stream", (data: { viewerId: string }) => {
+            console.log(`👁️ New viewer requesting stream: ${data.viewerId}`)
+            
+            if (canvasStreamRef.current) {
+                const createViewerConnection = async (viewerId: string) => {
+                    const iceConfig = {
+                        iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+                    }
+                    
+                    const pc = new RTCPeerConnection(iceConfig)
+                    viewerConnections.set(viewerId, pc)
+                    
+                    // Add video track
+                    const videoTrack = canvasStreamRef.current!.getVideoTracks()[0]
+                    if (videoTrack) {
+                        pc.addTrack(videoTrack, canvasStreamRef.current!)
+                    }
+                    
+                    // Handle ICE candidates
+                    pc.onicecandidate = (event) => {
+                        if (event.candidate) {
+                            sock.emit('webrtc-ice-candidate', {
+                                viewerId: viewerId,
+                                candidate: event.candidate
+                            })
+                        }
+                    }
+                    
+                    // Create offer for viewer
+                    const offer = await pc.createOffer()
+                    await pc.setLocalDescription(offer)
+                    
+                    sock.emit('webrtc-offer', {
+                        playerId: myId,
+                        targetViewerId: viewerId,
+                        offer: offer
+                    })
+                }
+                
+                createViewerConnection(data.viewerId).catch(console.error)
+            }
+        })
+
         return () => {
+            // Clean up all viewer connections
+            viewerConnections.forEach((pc, viewerId) => {
+                pc.close()
+                console.log(`🚫 Closed connection to viewer: ${viewerId}`)
+            })
+            viewerConnections.clear()
+            ;(window as any).viewerConnections = null
+            
             sock.disconnect()
         }
     }, [])
@@ -88,104 +160,10 @@ export default function ClientServerClientPage() {
 
                 let frameInterval: number | null = null
 
-                // Send stream data to server via socket (client-server approach)
-                if (socket && myId) {
+                // Notify server that video stream is available (WebRTC approach)
+                if (socket && myId && canvasStreamRef.current) {
                     socket.emit('videoStreamStart', { playerId: myId })
-                    console.log('📤 Notified server about video stream start')
-                    
-                    // Start capturing and sending frames - FIXED FOR WEBGL
-                    const sendFrames = () => {
-                        if (!canvasStreamRef.current || !socket) return
-                        
-                        try {
-                            // Get the video track from the canvas stream
-                            const videoTrack = canvasStreamRef.current.getVideoTracks()[0]
-                            if (!videoTrack) {
-                                console.warn('No video track available from canvas stream')
-                                return
-                            }
-                            
-                            // Create ImageCapture to get actual frame data
-                            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                            const imageCapture = new (window as any).ImageCapture(videoTrack)
-                            imageCapture.grabFrame()
-                                .then((imageBitmap: ImageBitmap) => {
-                                    // Create temporary canvas to convert frame
-                                    const tempCanvas = document.createElement('canvas')
-                                    const tempCtx = tempCanvas.getContext('2d')
-                                    
-                                    if (tempCtx) {
-                                        tempCanvas.width = Math.min(imageBitmap.width, 640)
-                                        tempCanvas.height = Math.min(imageBitmap.height, 480)
-                                        
-                                        // Draw the actual frame from the video stream
-                                        tempCtx.drawImage(imageBitmap, 0, 0, tempCanvas.width, tempCanvas.height)
-                                        
-                                        // Convert to JPEG data
-                                        tempCanvas.toBlob((blob) => {
-                                            if (blob && socket && myId) {
-                                                blob.arrayBuffer().then(arrayBuffer => {
-                                                    socket.emit('videoStreamData', {
-                                                        playerId: myId,
-                                                        chunk: arrayBuffer,
-                                                        metadata: {
-                                                            width: tempCanvas.width,
-                                                            height: tempCanvas.height,
-                                                            timestamp: Date.now(),
-                                                            format: 'jpeg'
-                                                        }
-                                                    })
-                                                })
-                                            }
-                                        }, 'image/jpeg', 0.8)
-                                        
-                                        // Clean up ImageBitmap
-                                        imageBitmap.close()
-                                    }
-                                })
-                                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                                .catch((error: any) => {
-                                    // Reduce error spam in headless/testing environments
-                                    if (Math.random() < 0.01) { // Only log 1% of errors
-                                        console.warn('Frame grabbing failed (headless mode):', error.message)
-                                    }
-                                    // Fallback to canvas drawImage if ImageCapture fails
-                                    const tempCanvas = document.createElement('canvas')
-                                    const tempCtx = tempCanvas.getContext('2d')
-                                    
-                                    if (tempCtx && canvas) {
-                                        tempCanvas.width = Math.min(canvas.width, 640)
-                                        tempCanvas.height = Math.min(canvas.height, 480)
-                                        tempCtx.drawImage(canvas, 0, 0, tempCanvas.width, tempCanvas.height)
-                                        
-                                        tempCanvas.toBlob((blob) => {
-                                            if (blob && socket && myId) {
-                                                blob.arrayBuffer().then(arrayBuffer => {
-                                                    socket.emit('videoStreamData', {
-                                                        playerId: myId,
-                                                        chunk: arrayBuffer,
-                                                        metadata: {
-                                                            width: tempCanvas.width,
-                                                            height: tempCanvas.height,
-                                                            timestamp: Date.now(),
-                                                            format: 'jpeg'
-                                                        }
-                                                    })
-                                                })
-                                            }
-                                        }, 'image/jpeg', 0.8)
-                                    }
-                                })
-                        } catch (error) {
-                            console.error('Error capturing frame:', error)
-                        }
-                    }
-                    
-                    // Send frames at 30 FPS as requested
-                    frameInterval = setInterval(sendFrames, 33) // 30 FPS
-                    
-                    // Send first frame immediately
-                    sendFrames()
+                    console.log('📤 Notified server about video stream start - ready for viewer connections')
                 }
 
                 const video = document.createElement('video')
