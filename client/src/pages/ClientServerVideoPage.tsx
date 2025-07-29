@@ -111,83 +111,61 @@ export default function ClientServerVideoPage() {
             })
         })
 
-        // Handle video stream availability notifications
+        // Handle video stream availability notifications - SIMPLIFIED
         sock.on("videoStreamAvailable", (data: { playerId: string; playerName: string }) => {
             console.log("📺 Video stream available from:", data.playerName, data.playerId.substring(0, 8))
             
-            // Create a placeholder video stream for demonstration
-            // In a real implementation, this would decode actual video data
-            try {
-                // Create a canvas to generate a test pattern
-                const canvas = document.createElement('canvas')
-                canvas.width = 640
-                canvas.height = 480
-                const ctx = canvas.getContext('2d')
+            // Create a canvas to display received video frames
+            const canvas = document.createElement('canvas')
+            canvas.width = 640
+            canvas.height = 480
+            const ctx = canvas.getContext('2d')
+            
+            if (ctx) {
+                // Initialize with loading screen
+                ctx.fillStyle = '#000000'
+                ctx.fillRect(0, 0, canvas.width, canvas.height)
+                ctx.fillStyle = '#ffffff'
+                ctx.font = 'bold 28px Arial'
+                ctx.textAlign = 'center'
+                ctx.fillText(data.playerName, canvas.width / 2, canvas.height / 2 - 20)
+                ctx.font = '20px Arial'
+                ctx.fillStyle = '#cccccc'
+                ctx.fillText('Waiting for frames...', canvas.width / 2, canvas.height / 2 + 20)
                 
-                if (ctx) {
-                    // Create animated test pattern
-                    let frame = 0
-                    const animate = () => {
-                        // Clear and draw test pattern
-                        ctx.fillStyle = '#1a1a1a'
-                        ctx.fillRect(0, 0, canvas.width, canvas.height)
-                        
-                        // Draw player info
-                        ctx.fillStyle = '#ffffff'
-                        ctx.font = '24px Arial'
-                        ctx.textAlign = 'center'
-                        ctx.fillText(`${data.playerName}`, canvas.width / 2, 50)
-                        ctx.fillText(`Stream Active`, canvas.width / 2, 80)
-                        
-                        // Draw animated indicator
-                        const radius = 20 + Math.sin(frame * 0.1) * 10
-                        ctx.fillStyle = '#ff4444'
-                        ctx.beginPath()
-                        ctx.arc(canvas.width / 2, canvas.height / 2, radius, 0, Math.PI * 2)
-                        ctx.fill()
-                        
-                        // Frame counter
-                        ctx.fillStyle = '#888888'
-                        ctx.font = '16px Arial'
-                        ctx.fillText(`Frame: ${frame}`, canvas.width / 2, canvas.height - 20)
-                        
-                        frame++
-                        if (videoStreams[data.playerId]) {
-                            requestAnimationFrame(animate)
-                        }
-                    }
-                    
-                    // Start animation
-                    animate()
-                    
-                    // Create stream from canvas
-                    const stream = canvas.captureStream(30)
-                    setVideoStreams(prev => ({
-                        ...prev,
-                        [data.playerId]: stream
-                    }))
-                    
-                    console.log("✅ Created placeholder video stream for:", data.playerName)
+                // Create image element for decoding frames
+                const img = new Image()
+                img.onload = () => {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height)
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
                 }
-            } catch (error) {
-                console.error("Error creating placeholder stream:", error)
+                
+                // Create stream and store references
+                const stream = canvas.captureStream(30)
+                ;(stream as any)._canvas = canvas
+                ;(stream as any)._ctx = ctx
+                ;(stream as any)._img = img
+                
+                setVideoStreams(prev => ({
+                    ...prev,
+                    [data.playerId]: stream
+                }))
+                
+                console.log("✅ Created video canvas for:", data.playerName)
             }
         })
 
         sock.on("videoStreamUnavailable", (data: { playerId: string }) => {
             console.log("📺 Video stream no longer available from:", data.playerId.substring(0, 8))
-            // Remove video stream
             setVideoStreams(prev => {
                 const newStreams = { ...prev }
                 if (newStreams[data.playerId]) {
                     console.log("📺 Removing video stream for:", data.playerId.substring(0, 8))
-                    // Stop all tracks in the stream
                     newStreams[data.playerId].getTracks().forEach(track => track.stop())
                     delete newStreams[data.playerId]
                 }
                 return newStreams
             })
-            // Remove bandwidth metrics
             setBandwidthMetrics(prev => {
                 const newMetrics = { ...prev }
                 if (newMetrics[data.playerId]) {
@@ -198,10 +176,8 @@ export default function ClientServerVideoPage() {
             })
         })
 
-        // Handle video stream data from server
-        sock.on("videoStream", (data: { playerId: string; chunk: ArrayBuffer; metadata?: any }) => {
-            console.log("📺 Received video stream data from:", data.playerId.substring(0, 8))
-            
+        // Handle video stream data from server - FIXED FRAME PROCESSING
+        sock.on("videoStream", (data: { playerId: string; chunk: ArrayBuffer; metadata?: { width: number; height: number; timestamp: number; format: string } }) => {
             // Update bandwidth metrics
             setBandwidthMetrics(prev => {
                 const now = Date.now()
@@ -210,9 +186,8 @@ export default function ClientServerVideoPage() {
                 
                 let bitrate = 0
                 if (existing && now - existing.timestamp > 0) {
-                    const timeDiff = (now - existing.timestamp) / 1000 // seconds
-                    const bytesDiff = bytesReceived
-                    bitrate = (bytesDiff * 8) / timeDiff // bits per second
+                    const timeDiff = (now - existing.timestamp) / 1000
+                    bitrate = (bytesReceived * 8) / timeDiff
                 }
                 
                 return {
@@ -225,31 +200,55 @@ export default function ClientServerVideoPage() {
                 }
             })
             
-            // Process video stream (for now just log, in real implementation would decode and display)
-            // This would need to be expanded to handle actual video decoding
-            console.log(`📊 Stream data: ${data.chunk.byteLength} bytes, Player: ${data.playerId.substring(0, 8)}`)
+            // Process frames for existing streams only
+            setVideoStreams(currentStreams => {
+                const existingStream = currentStreams[data.playerId]
+                if (existingStream && data.metadata?.format === 'jpeg') {
+                    const canvas = (existingStream as any)._canvas
+                    const ctx = (existingStream as any)._ctx
+                    const img = (existingStream as any)._img
+                    
+                    if (canvas && ctx && img) {
+                        const blob = new Blob([data.chunk], { type: 'image/jpeg' })
+                        const url = URL.createObjectURL(blob)
+                        
+                        img.onload = () => {
+                            // Clear canvas and draw new frame
+                            ctx.clearRect(0, 0, canvas.width, canvas.height)
+                            ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+                            URL.revokeObjectURL(url)
+                        }
+                        
+                        img.onerror = () => {
+                            console.error('Failed to load frame for player:', data.playerId.substring(0, 8))
+                            URL.revokeObjectURL(url)
+                        }
+                        
+                        img.src = url
+                    }
+                }
+                return currentStreams // Return unchanged streams
+            })
         })
 
-        sock.on("disconnect", (reason) => {
+        sock.on("disconnect", (reason: any) => {
             console.log("❌ Disconnected from client-server, reason:", reason)
             setConnectionStatus(`Disconnected: ${reason}`)
         })
 
-        sock.on("connect_error", (error) => {
+        sock.on("connect_error", (error: any) => {
             console.error("💥 Connection error:", error)
             setConnectionStatus(`Connection Error: ${error.message}`)
         })
 
-        sock.on("reconnect", (attemptNumber) => {
+        sock.on("reconnect", (attemptNumber: any) => {
             console.log("🔄 Reconnected after", attemptNumber, "attempts")
-            // Re-register as viewer on reconnect
             sock.emit("registerAsViewer")
             setConnectionStatus("Reconnected as viewer - Waiting for streams...")
         })
 
         return () => {
             console.log("🧹 Cleaning up ClientServerVideoPage...")
-            // Stop all video streams
             Object.values(videoStreams).forEach(stream => {
                 stream.getTracks().forEach(track => track.stop())
             })

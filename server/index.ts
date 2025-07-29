@@ -45,6 +45,17 @@ io.on("connection", (socket) => {
         // Send current players to the viewer
         socket.emit("currentPlayers", Object.values(players))
         
+        // Notify viewer about existing active streams
+        activeStreams.forEach(playerId => {
+            if (players[playerId]) {
+                socket.emit("videoStreamAvailable", {
+                    playerId: playerId,
+                    playerName: players[playerId].name
+                })
+                console.log(`📺 Notified new viewer about existing stream: ${players[playerId].name}`)
+            }
+        })
+        
         console.log(`👁️ Viewer registered: ${socket.id}`)
         console.log(`👥 Total players: ${Object.keys(players).length}, viewers: ${viewers.size}`)
     })

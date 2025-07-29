@@ -86,15 +86,103 @@ export default function ClientServerClientPage() {
                 console.log('🎥 Stream created:', stream)
                 console.log('📊 Stream tracks:', stream.getTracks())
 
-                // Send stream data to server via socket
+                let frameInterval: number | null = null
+
+                // Send stream data to server via socket (client-server approach)
                 if (socket && myId) {
-                    const videoTrack = stream.getVideoTracks()[0]
-                    if (videoTrack) {
-                        // For now, we'll send a signal that we have a stream
-                        // In a real implementation, you'd need to encode the stream data
-                        socket.emit('videoStreamStart', { playerId: myId })
-                        console.log('📤 Notified server about video stream start')
+                    socket.emit('videoStreamStart', { playerId: myId })
+                    console.log('📤 Notified server about video stream start')
+                    
+                    // Start capturing and sending frames - FIXED FOR WEBGL
+                    const sendFrames = () => {
+                        if (!canvasStreamRef.current || !socket) return
+                        
+                        try {
+                            // Get the video track from the canvas stream
+                            const videoTrack = canvasStreamRef.current.getVideoTracks()[0]
+                            if (!videoTrack) {
+                                console.warn('No video track available from canvas stream')
+                                return
+                            }
+                            
+                            // Create ImageCapture to get actual frame data
+                            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                            const imageCapture = new (window as any).ImageCapture(videoTrack)
+                            imageCapture.grabFrame()
+                                .then((imageBitmap: ImageBitmap) => {
+                                    // Create temporary canvas to convert frame
+                                    const tempCanvas = document.createElement('canvas')
+                                    const tempCtx = tempCanvas.getContext('2d')
+                                    
+                                    if (tempCtx) {
+                                        tempCanvas.width = Math.min(imageBitmap.width, 640)
+                                        tempCanvas.height = Math.min(imageBitmap.height, 480)
+                                        
+                                        // Draw the actual frame from the video stream
+                                        tempCtx.drawImage(imageBitmap, 0, 0, tempCanvas.width, tempCanvas.height)
+                                        
+                                        // Convert to JPEG data
+                                        tempCanvas.toBlob((blob) => {
+                                            if (blob && socket && myId) {
+                                                blob.arrayBuffer().then(arrayBuffer => {
+                                                    socket.emit('videoStreamData', {
+                                                        playerId: myId,
+                                                        chunk: arrayBuffer,
+                                                        metadata: {
+                                                            width: tempCanvas.width,
+                                                            height: tempCanvas.height,
+                                                            timestamp: Date.now(),
+                                                            format: 'jpeg'
+                                                        }
+                                                    })
+                                                })
+                                            }
+                                        }, 'image/jpeg', 0.8)
+                                        
+                                        // Clean up ImageBitmap
+                                        imageBitmap.close()
+                                    }
+                                })
+                                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                                .catch((error: any) => {
+                                    console.error('Error grabbing frame from video track:', error)
+                                    // Fallback to canvas drawImage if ImageCapture fails
+                                    const tempCanvas = document.createElement('canvas')
+                                    const tempCtx = tempCanvas.getContext('2d')
+                                    
+                                    if (tempCtx && canvas) {
+                                        tempCanvas.width = Math.min(canvas.width, 640)
+                                        tempCanvas.height = Math.min(canvas.height, 480)
+                                        tempCtx.drawImage(canvas, 0, 0, tempCanvas.width, tempCanvas.height)
+                                        
+                                        tempCanvas.toBlob((blob) => {
+                                            if (blob && socket && myId) {
+                                                blob.arrayBuffer().then(arrayBuffer => {
+                                                    socket.emit('videoStreamData', {
+                                                        playerId: myId,
+                                                        chunk: arrayBuffer,
+                                                        metadata: {
+                                                            width: tempCanvas.width,
+                                                            height: tempCanvas.height,
+                                                            timestamp: Date.now(),
+                                                            format: 'jpeg'
+                                                        }
+                                                    })
+                                                })
+                                            }
+                                        }, 'image/jpeg', 0.8)
+                                    }
+                                })
+                        } catch (error) {
+                            console.error('Error capturing frame:', error)
+                        }
                     }
+                    
+                    // Send frames at 30 FPS as requested
+                    frameInterval = setInterval(sendFrames, 33) // 30 FPS
+                    
+                    // Send first frame immediately
+                    sendFrames()
                 }
 
                 const video = document.createElement('video')
@@ -129,6 +217,9 @@ export default function ClientServerClientPage() {
                 console.log('✅ Canvas capture preview created and added to DOM')
 
                 cleanup = () => {
+                    if (frameInterval) {
+                        clearInterval(frameInterval)
+                    }
                     if (video.parentNode) {
                         document.body.removeChild(video)
                     }
