@@ -129,8 +129,8 @@ class LoadTestOrchestrator:
                     logger.info(f"⏸️ Waiting {delay_seconds}s before creating {client_id}...")
                     await asyncio.sleep(delay_seconds)
                 
-                result = await browser_manager.create_client(client_id, url, architecture, ClientType.PLAYER)
-                player_results.append(result)
+                player_result = await browser_manager.create_client(client_id, url, architecture, ClientType.PLAYER)
+                player_results.append(player_result)
             
             # Create video viewers with staggered delays
             logger.info("⏳ Creating video viewers with staggered delays...")
@@ -145,8 +145,8 @@ class LoadTestOrchestrator:
                     logger.info(f"⏸️ Waiting {delay_seconds}s before creating {client_id}...")
                     await asyncio.sleep(delay_seconds)
                 
-                result = await browser_manager.create_client(client_id, url, architecture, ClientType.VIEWER)
-                viewer_results.append(result)
+                viewer_result = await browser_manager.create_client(client_id, url, architecture, ClientType.VIEWER)
+                viewer_results.append(viewer_result)
             
             # Count successful clients
             successful_players = sum(1 for r in player_results if r is True)
