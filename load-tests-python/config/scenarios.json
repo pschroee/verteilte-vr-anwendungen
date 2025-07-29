@@ -3,7 +3,7 @@
         "name": "test",
         "description": "test",
         "clientCount": 2,
-        "videoClientCount": 3,
+        "videoClientCount": 1,
         "duration": 20000,
         "clientCreationDelay": 0,
         "videoClientCreationDelay": 2000,

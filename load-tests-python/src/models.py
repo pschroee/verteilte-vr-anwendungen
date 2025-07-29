@@ -227,6 +227,9 @@ class BrowserConfig:
             '--enable-gpu-rasterization',
             '--force-gpu-rasterization',
             '--disable-features=VizDisplayCompositor',
+            '--max-old-space-size=4096',  # Increase V8 heap size to 4GB
+            '--memory-pressure-off',  # Disable memory pressure notifications
+            '--max_old_space_size=4096',  # Alternative syntax
             f'--window-size={self.window_width},{self.window_height}'
         ] + self.extra_args
         

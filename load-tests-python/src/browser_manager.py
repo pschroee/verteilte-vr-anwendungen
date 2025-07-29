@@ -125,6 +125,7 @@ class BrowserManager:
             )
 
             # Create browser context
+            logger.info(f"🔄 Creating browser context for {client_id}...")
             context = await self.browser.new_context(
                 viewport={
                     "width": self.config.viewport_width,
@@ -135,7 +136,9 @@ class BrowserManager:
             )
 
             # Create page
+            logger.info(f"📄 Creating page for {client_id}...")
             page = await context.new_page()
+            logger.info(f"✅ Page created for {client_id}")
 
             # Set up console logging
             page.on(
