@@ -311,7 +311,7 @@ class LoadTestOrchestrator:
         print("="*80)
         
         # Test overview
-        duration = result.get_duration()
+        duration = result.duration_seconds
         print(f"📊 Test Duration: {duration:.2f} seconds")
         print(f"📈 Total Metrics Collected: {len(result.metrics)}")
         print(f"✅ Test Status: {'SUCCESS' if result.success else 'FAILED'}")
