@@ -132,6 +132,7 @@ export default function ClientServerClientPage() {
             
             sock.disconnect()
         }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     useEffect(() => {
