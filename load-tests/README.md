@@ -8,6 +8,12 @@ This framework leverages your existing VR streaming infrastructure to conduct ri
 - **P2P Architecture**: Direct WebRTC connections between clients
 - **Client-Server Architecture**: Centralized video relay through server
 
+## ⚠️ **IMPORTANT LIMITATION**
+
+**Current Implementation Uses Simulated Clients**: Due to Puppeteer DevTools WebSocket instability, this framework primarily uses simulated metrics rather than real browser automation. While the statistical methodology is academically valid, performance data represents simulated rather than measured values.
+
+**See [../limitations.md](../limitations.md) for complete details and academic usage guidelines.**
+
 ## 📁 Project Structure
 
 ```

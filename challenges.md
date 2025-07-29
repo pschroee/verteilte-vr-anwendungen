@@ -711,6 +711,18 @@ The load testing framework successfully:
 - ✅ **RESOLVED**: Puppeteer DevTools WebSocket connection issues with graceful fallback
 - ✅ **NEW**: Simulated client system for academic testing when real browsers fail
 
+### ⚠️ **CRITICAL LIMITATION: Simulated Testing Only**
+
+**IMPORTANT**: Due to persistent Puppeteer DevTools WebSocket issues, the framework currently relies on **simulated clients** rather than real browser automation. While the statistical methodology and comparative framework are academically valid, the performance data represents simulated rather than measured values.
+
+**See [limitations.md](limitations.md) for complete disclosure and academic usage guidelines.**
+
+Key implications:
+- ❌ **Not suitable for real performance benchmarking**
+- ❌ **No actual VR rendering or WebRTC connections**  
+- ✅ **Valid for methodology and framework development research**
+- ✅ **Proper statistical analysis and comparative study design**
+
 ### Puppeteer DevTools WebSocket Issues - RESOLVED ✅
 
 #### Challenge
