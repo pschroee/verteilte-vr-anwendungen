@@ -1,50 +1,72 @@
 [
-  {
-    "name": "baseline_2_clients",
-    "description": "Baseline comparison with 2 clients",
-    "clientCount": 1,
-    "videoClientCount": 1,
-    "duration": 15000,
-    "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
-  },
-  {
-    "name": "small_scale_5_clients",
-    "description": "Small group performance test",
-    "clientCount": 3,
-    "videoClientCount": 2,
-    "duration": 120000,
-    "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
-  },
-  {
-    "name": "medium_scale_10_clients",
-    "description": "Medium group scalability test",
-    "clientCount": 7,
-    "videoClientCount": 3,
-    "duration": 180000,
-    "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
-  },
-  {
-    "name": "large_scale_15_clients",
-    "description": "Large group stress test",
-    "clientCount": 11,
-    "videoClientCount": 4,
-    "duration": 300000,
-    "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
-  },
-  {
-    "name": "stress_test_20_clients",
-    "description": "Maximum capacity stress test",
-    "clientCount": 16,
-    "videoClientCount": 4,
-    "duration": 300000,
-    "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
-  },
-  {
-    "name": "extreme_scale_30_clients",
-    "description": "Extreme load test",
-    "clientCount": 25,
-    "videoClientCount": 5,
-    "duration": 300000,
-    "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
-  }
+    {
+        "name": "test",
+        "description": "test",
+        "clientCount": 2,
+        "videoClientCount": 1,
+        "duration": 15000,
+        "clientCreationDelay": 1000,
+        "videoClientCreationDelay": 2000,
+        "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
+    },
+    {
+        "name": "baseline_2_clients",
+        "description": "Baseline comparison with 2 clients",
+        "clientCount": 1,
+        "videoClientCount": 1,
+        "duration": 15000,
+        "clientCreationDelay": 1000,
+        "videoClientCreationDelay": 2000,
+        "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
+    },
+    {
+        "name": "small_scale_5_clients",
+        "description": "Small group performance test",
+        "clientCount": 3,
+        "videoClientCount": 2,
+        "duration": 120000,
+        "clientCreationDelay": 2000,
+        "videoClientCreationDelay": 3000,
+        "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
+    },
+    {
+        "name": "medium_scale_10_clients",
+        "description": "Medium group scalability test",
+        "clientCount": 7,
+        "videoClientCount": 3,
+        "duration": 180000,
+        "clientCreationDelay": 3000,
+        "videoClientCreationDelay": 4000,
+        "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
+    },
+    {
+        "name": "large_scale_15_clients",
+        "description": "Large group stress test",
+        "clientCount": 11,
+        "videoClientCount": 4,
+        "duration": 300000,
+        "clientCreationDelay": 4000,
+        "videoClientCreationDelay": 5000,
+        "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
+    },
+    {
+        "name": "stress_test_20_clients",
+        "description": "Maximum capacity stress test",
+        "clientCount": 16,
+        "videoClientCount": 4,
+        "duration": 300000,
+        "clientCreationDelay": 5000,
+        "videoClientCreationDelay": 6000,
+        "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
+    },
+    {
+        "name": "extreme_scale_30_clients",
+        "description": "Extreme load test",
+        "clientCount": 25,
+        "videoClientCount": 5,
+        "duration": 300000,
+        "clientCreationDelay": 6000,
+        "videoClientCreationDelay": 8000,
+        "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
+    }
 ]

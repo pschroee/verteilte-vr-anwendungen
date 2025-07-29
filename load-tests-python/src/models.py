@@ -30,6 +30,8 @@ class TestScenario:
     client_count: int
     video_client_count: int
     duration: int  # milliseconds
+    client_creation_delay: int  # milliseconds between client creations
+    video_client_creation_delay: int  # milliseconds between video client creations
     metrics: List[str]
 
 @dataclass

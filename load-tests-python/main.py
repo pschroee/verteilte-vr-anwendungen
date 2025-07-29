@@ -63,6 +63,8 @@ class LoadTestOrchestrator:
                     client_count=scenario_data['clientCount'],
                     video_client_count=scenario_data['videoClientCount'],
                     duration=scenario_data['duration'],
+                    client_creation_delay=scenario_data['clientCreationDelay'],
+                    video_client_creation_delay=scenario_data['videoClientCreationDelay'],
                     metrics=scenario_data['metrics']
                 )
                 self.scenarios.append(scenario)
@@ -114,26 +116,37 @@ class LoadTestOrchestrator:
                 }
             }
             
-            # Create players
-            player_tasks = []
+            # Create players with staggered delays
+            logger.info("⏳ Creating players with staggered delays...")
+            player_results = []
             for i in range(player_count):
                 client_id = f"player-{i+1}"
                 url = base_urls[architecture][ClientType.PLAYER]
-                task = browser_manager.create_client(client_id, url, architecture, ClientType.PLAYER)
-                player_tasks.append(task)
+                
+                # Add delay between client creations (except for the first one)
+                if i > 0:
+                    delay_seconds = scenario.client_creation_delay / 1000
+                    logger.info(f"⏸️ Waiting {delay_seconds}s before creating {client_id}...")
+                    await asyncio.sleep(delay_seconds)
+                
+                result = await browser_manager.create_client(client_id, url, architecture, ClientType.PLAYER)
+                player_results.append(result)
             
-            # Create viewers
-            viewer_tasks = []
+            # Create video viewers with staggered delays
+            logger.info("⏳ Creating video viewers with staggered delays...")
+            viewer_results = []
             for i in range(viewer_count):
                 client_id = f"viewer-{i+1}"
                 url = base_urls[architecture][ClientType.VIEWER]
-                task = browser_manager.create_client(client_id, url, architecture, ClientType.VIEWER)
-                viewer_tasks.append(task)
-            
-            # Wait for all clients to be created
-            logger.info("⏳ Creating all clients...")
-            player_results = await asyncio.gather(*player_tasks, return_exceptions=True)
-            viewer_results = await asyncio.gather(*viewer_tasks, return_exceptions=True)
+                
+                # Add delay between video client creations (except for the first one)
+                if i > 0:
+                    delay_seconds = scenario.video_client_creation_delay / 1000
+                    logger.info(f"⏸️ Waiting {delay_seconds}s before creating {client_id}...")
+                    await asyncio.sleep(delay_seconds)
+                
+                result = await browser_manager.create_client(client_id, url, architecture, ClientType.VIEWER)
+                viewer_results.append(result)
             
             # Count successful clients
             successful_players = sum(1 for r in player_results if r is True)
