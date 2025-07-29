@@ -207,17 +207,24 @@ class BrowserConfig:
     
     def get_launch_options(self) -> Dict:
         """Get Playwright launch options"""
+        # Force hardware acceleration - aggressive approach
         args = [
             '--no-sandbox',
-            '--disable-setuid-sandbox',
-            '--disable-dev-shm-usage',
             '--disable-web-security',
             '--allow-running-insecure-content',
-            '--use-gl=swiftshader',  # Software WebGL
+            '--ignore-gpu-blacklist',
+            '--ignore-gpu-blocklist', 
+            '--disable-gpu-sandbox',
+            '--disable-software-rasterizer',
+            '--enable-gpu',
             '--enable-webgl',
-            '--disable-background-timer-throttling',
-            '--disable-backgrounding-occluded-windows',
-            '--disable-renderer-backgrounding',
+            '--enable-webgl2',
+            '--use-angle=gl',  # Force ANGLE to use OpenGL
+            '--use-gl=angle',  # Use ANGLE as GL implementation
+            '--enable-accelerated-2d-canvas',
+            '--enable-gpu-rasterization',
+            '--force-gpu-rasterization',
+            '--disable-features=VizDisplayCompositor',
             f'--window-size={self.window_width},{self.window_height}'
         ] + self.extra_args
         

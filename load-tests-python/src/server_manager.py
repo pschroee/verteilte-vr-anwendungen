@@ -41,7 +41,7 @@ class ServerManager:
             },
             'clientserver-server': {
                 'name': 'Client-Server Relay',
-                'cwd': project_root / 'clientserver-video-relay',
+                'cwd': project_root / 'server',
                 'command': ['npm', 'start'],
                 'port': 3000,
                 'health_url': 'http://localhost:3000/health',
@@ -50,23 +50,40 @@ class ServerManager:
         }
         self.startup_timeout = 120  # seconds
         
-    async def start_all_servers(self) -> bool:
-        """Start all required servers"""
-        logger.info("🚀 Starting all VR streaming servers...")
+    async def start_servers_for_architecture(self, architecture: str) -> bool:
+        """Start servers required for specific architecture"""
+        if architecture == 'p2p':
+            required_servers = ['frontend', 'p2p-server']
+        elif architecture == 'clientserver':
+            required_servers = ['frontend', 'clientserver-server']
+        else:
+            required_servers = ['frontend', 'p2p-server', 'clientserver-server']
+        
+        logger.info(f"🚀 Starting servers for {architecture} architecture: {required_servers}")
         
         # Stop any existing servers first
         await self.stop_all_servers()
         
-        # Start servers in sequence
-        for server_name, config in self.server_configs.items():
+        # Start required servers in sequence
+        for server_name in required_servers:
+            if server_name not in self.server_configs:
+                logger.error(f"❌ Unknown server: {server_name}")
+                await self.stop_all_servers()
+                return False
+                
+            config = self.server_configs[server_name]
             success = await self._start_server(server_name, config)
             if not success:
                 logger.error(f"❌ Failed to start {config['name']}")
                 await self.stop_all_servers()
                 return False
         
-        logger.info("✅ All servers started successfully")
+        logger.info("✅ Required servers started successfully")
         return True
+    
+    async def start_all_servers(self) -> bool:
+        """Start all required servers"""
+        return await self.start_servers_for_architecture('both')
     
     async def _start_server(self, server_name: str, config: Dict) -> bool:
         """Start a single server"""
@@ -109,6 +126,8 @@ class ServerManager:
             if not health_success:
                 logger.warning(f"⚠️ Health check failed for {config['name']}, but continuing...")
                 # Don't fail completely - some servers might not have health endpoints
+                # Just wait a bit more to ensure server is stable
+                await asyncio.sleep(2)
             
             logger.info(f"✅ {config['name']} is running")
             return True
@@ -117,7 +136,7 @@ class ServerManager:
             logger.error(f"❌ Error starting {config['name']}: {e}")
             return False
     
-    async def _health_check(self, server_name: str, config: Dict, max_attempts: int = 30) -> bool:
+    async def _health_check(self, server_name: str, config: Dict, max_attempts: int = 10) -> bool:
         """Perform health check on server"""
         health_url = config.get('health_url')
         if not health_url:

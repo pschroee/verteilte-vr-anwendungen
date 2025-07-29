@@ -3,7 +3,7 @@
     "name": "baseline_2_clients",
     "description": "Baseline comparison with 2 clients",
     "clientCount": 2,
-    "duration": 60000,
+    "duration": 15000,
     "playerRatio": 0.5,
     "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
   },

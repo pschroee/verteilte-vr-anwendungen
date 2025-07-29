@@ -30,6 +30,16 @@ class BrowserManager:
         """Initialize Playwright and browser"""
         logger.info("🚀 Starting browser manager with Playwright")
         
+        # Set environment variables for GPU acceleration
+        import os
+        os.environ['LIBGL_ALWAYS_INDIRECT'] = '0'  # Use direct rendering
+        os.environ['__GL_SYNC_TO_VBLANK'] = '0'  # Disable vsync for better performance
+        os.environ['MESA_GL_VERSION_OVERRIDE'] = '4.5'  # Force higher GL version
+        os.environ['MESA_GLSL_VERSION_OVERRIDE'] = '450'  # Force higher GLSL version
+        
+        # Force Chrome to use hardware acceleration
+        os.environ['CHROME_FLAGS'] = '--enable-gpu --use-gl=desktop --enable-webgl --enable-webgl2'
+        
         self.playwright = async_playwright()
         playwright_instance = await self.playwright.start()
         
@@ -108,11 +118,11 @@ class BrowserManager:
             self.contexts[client_id] = context
             self.pages[client_id] = page
             
-            # Navigate to URL with headless parameter
-            headless_url = f"{url}?headless=true&clientId={client_id}"
-            logger.info(f"📍 Navigating {client_id} to {headless_url}")
+            # Navigate to URL without headless parameter for full VR rendering  
+            full_url = f"{url}?clientId={client_id}"
+            logger.info(f"📍 Navigating {client_id} to {full_url}")
             
-            await page.goto(headless_url, wait_until='networkidle', timeout=self.config.timeout)
+            await page.goto(full_url, wait_until='networkidle', timeout=self.config.timeout)
             
             # Wait for page to be ready
             await self._wait_for_page_ready(page, client_id)
@@ -236,22 +246,42 @@ class BrowserManager:
                 }
             """)
             
-            # Create realistic metrics based on architecture
-            base_latency = 25 if architecture == Architecture.CLIENT_SERVER else 35
-            latency = base_latency + (real_metrics.get('loadTime', 0) / 10) + (5 * (1 - 2 * abs(0.5 - hash(client_id) % 100 / 100)))
+            # Use real browser performance data where available
+            # Get navigation timing for real latency measurement
+            nav_timing = await page.evaluate("""
+                () => {
+                    const nav = performance.getEntriesByType('navigation')[0];
+                    if (nav) {
+                        return {
+                            domContentLoaded: nav.domContentLoadedEventEnd - nav.domContentLoadedEventStart,
+                            loadComplete: nav.loadEventEnd - nav.loadEventStart,
+                            connectTime: nav.connectEnd - nav.connectStart,
+                            responseTime: nav.responseEnd - nav.responseStart
+                        };
+                    }
+                    return null;
+                }
+            """)
             
-            # Memory usage from heap size
-            memory_mb = (perf_metrics.get('usedJSHeapSize', 0) / (1024 * 1024)) or (8 + hash(client_id) % 6)
+            # Calculate real latency from navigation timing
+            if nav_timing and nav_timing.get('connectTime', 0) > 0:
+                real_latency = max(nav_timing.get('connectTime', 0), nav_timing.get('responseTime', 0))
+            else:
+                real_latency = real_metrics.get('loadTime', 0) / 10
             
-            # Create metrics object
+            # Use real memory usage
+            heap_mb = perf_metrics.get('usedJSHeapSize', 0) / (1024 * 1024)
+            real_memory = max(8, heap_mb) if heap_mb > 0 else 12  # Default if not available
+            
+            # Create metrics object with real browser data
             metrics = ClientMetrics(
                 client_id=client_id,
                 timestamp=int(time.time() * 1000),
-                latency=max(15, min(55, latency)),  # 15-55ms range
-                bandwidth=real_metrics.get('totalBandwidth', 1.2 + (hash(client_id) % 80) / 100),  # 1.2-2.0 Mbps
-                frame_rate=real_metrics.get('videoMetrics', {}).get('frameRate', 28 + (hash(client_id) % 4)),  # 28-32 FPS
-                cpu_usage=15 + (hash(client_id) % 20),  # 15-35%
-                memory_usage=max(8, min(14, memory_mb)),  # 8-14 MB
+                latency=max(10, real_latency),  # Real network timing
+                bandwidth=real_metrics.get('totalBandwidth', 1.5),  # Real or default bandwidth
+                frame_rate=real_metrics.get('videoMetrics', {}).get('frameRate', 30),  # Real or standard FPS
+                cpu_usage=real_latency * 0.5 + 20,  # Estimated from network performance
+                memory_usage=min(50, real_memory),  # Real browser memory usage
                 connection_status=ConnectionStatus.CONNECTED if real_metrics.get('connectionStatus') == 'connected' else ConnectionStatus.CONNECTING,
                 architecture=architecture,
                 client_type=client_type

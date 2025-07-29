@@ -40,7 +40,7 @@ class LoadTestOrchestrator:
         self.project_root = project_root
         self.scenarios: List[TestScenario] = []
         self.browser_config = BrowserConfig(
-            headless=True,
+            headless=False,  # Show browsers so you can see the VR scenes
             window_width=1280,
             window_height=720,
             timeout=60000
@@ -335,7 +335,7 @@ async def main():
             
             # Start servers
             server_manager = ServerManager(project_root)
-            await server_manager.start_all_servers()
+            await server_manager.start_servers_for_architecture(args.architecture)
             
             try:
                 result = await orchestrator.run_single_test(scenario, architecture)
