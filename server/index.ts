@@ -1,11 +1,6 @@
 import { createServer } from "http"
 import { Server } from "socket.io"
 
-const httpServer = createServer()
-const io = new Server(httpServer, {
-    cors: { origin: "*" },
-})
-
 interface PlayerState {
     id: string
     name: string
@@ -15,6 +10,24 @@ interface PlayerState {
 const players: Record<string, PlayerState> = {}
 const viewers: Set<string> = new Set()
 const activeStreams: Set<string> = new Set()
+
+const httpServer = createServer((req, res) => {
+    if (req.url === '/health') {
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ 
+            status: 'ok', 
+            players: Object.keys(players).length, 
+            viewers: viewers.size,
+            activeStreams: activeStreams.size
+        }))
+    } else {
+        res.writeHead(404)
+        res.end('Not Found')
+    }
+})
+const io = new Server(httpServer, {
+    cors: { origin: "*" },
+})
 
 let playerCounter = 1
 
