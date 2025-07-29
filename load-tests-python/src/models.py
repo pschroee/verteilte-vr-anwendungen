@@ -28,8 +28,8 @@ class TestScenario:
     name: str
     description: str
     client_count: int
+    video_client_count: int
     duration: int  # milliseconds
-    player_ratio: float  # 0.0 to 1.0
     metrics: List[str]
 
 @dataclass

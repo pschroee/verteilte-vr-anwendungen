@@ -61,8 +61,8 @@ class LoadTestOrchestrator:
                     name=scenario_data['name'],
                     description=scenario_data['description'],
                     client_count=scenario_data['clientCount'],
+                    video_client_count=scenario_data['videoClientCount'],
                     duration=scenario_data['duration'],
-                    player_ratio=scenario_data['playerRatio'],
                     metrics=scenario_data['metrics']
                 )
                 self.scenarios.append(scenario)
@@ -77,7 +77,8 @@ class LoadTestOrchestrator:
     async def run_single_test(self, scenario: TestScenario, architecture: Architecture) -> Optional[TestResult]:
         """Run a single test scenario"""
         logger.info(f"🧪 Running {scenario.name} for {architecture.value}")
-        logger.info(f"📊 Test config: {scenario.client_count} clients, {scenario.duration/1000}s duration")
+        total_clients = scenario.client_count + scenario.video_client_count
+        logger.info(f"📊 Test config: {scenario.client_count} players, {scenario.video_client_count} video viewers, {total_clients} total clients, {scenario.duration/1000}s duration")
         
         result = TestResult(
             scenario_name=scenario.name,
@@ -95,11 +96,11 @@ class LoadTestOrchestrator:
             # Start browser manager
             await browser_manager.start()
             
-            # Calculate client types
-            player_count = int(scenario.client_count * scenario.player_ratio)
-            viewer_count = scenario.client_count - player_count
+            # Use direct client counts from scenario
+            player_count = scenario.client_count
+            viewer_count = scenario.video_client_count
             
-            logger.info(f"👥 Creating {player_count} players and {viewer_count} viewers")
+            logger.info(f"👥 Creating {player_count} players and {viewer_count} video viewers")
             
             # Create client URLs
             base_urls = {
@@ -138,10 +139,11 @@ class LoadTestOrchestrator:
             successful_players = sum(1 for r in player_results if r is True)
             successful_viewers = sum(1 for r in viewer_results if r is True)
             total_successful = successful_players + successful_viewers
+            total_expected = player_count + viewer_count
             
-            logger.info(f"✅ Created {total_successful}/{scenario.client_count} clients successfully")
+            logger.info(f"✅ Created {total_successful}/{total_expected} clients successfully")
             logger.info(f"   Players: {successful_players}/{player_count}")
-            logger.info(f"   Viewers: {successful_viewers}/{viewer_count}")
+            logger.info(f"   Video Viewers: {successful_viewers}/{viewer_count}")
             
             if total_successful == 0:
                 raise Exception("No clients were created successfully")

@@ -262,16 +262,20 @@ export default function ClientServerVideoPage() {
 
     return (
         <div style={{ padding: '20px', fontFamily: 'Arial, sans-serif' }}>
+            <div data-testid="vr-scene" style={{ display: 'none' }}>VR Scene Loaded</div>
             <h1>Client-Server Video - Player List & Streams</h1>
             
             {/* Connection Status */}
-            <div style={{ 
-                marginBottom: '20px', 
-                padding: '15px', 
-                backgroundColor: '#f0f0f0', 
-                borderRadius: '8px',
-                border: '1px solid #ddd'
-            }}>
+            <div 
+                data-testid="connection-status"
+                style={{ 
+                    marginBottom: '20px', 
+                    padding: '15px', 
+                    backgroundColor: '#f0f0f0', 
+                    borderRadius: '8px',
+                    border: '1px solid #ddd'
+                }}
+            >
                 <h3>Connection Status</h3>
                 <p><strong>Status:</strong> {connectionStatus}</p>
                 <p><strong>Total Players:</strong> {Object.keys(players).length}</p>

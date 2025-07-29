@@ -2,49 +2,49 @@
   {
     "name": "baseline_2_clients",
     "description": "Baseline comparison with 2 clients",
-    "clientCount": 2,
+    "clientCount": 1,
+    "videoClientCount": 1,
     "duration": 15000,
-    "playerRatio": 0.5,
     "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
   },
   {
     "name": "small_scale_5_clients",
     "description": "Small group performance test",
-    "clientCount": 5,
+    "clientCount": 3,
+    "videoClientCount": 2,
     "duration": 120000,
-    "playerRatio": 0.6,
     "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
   },
   {
     "name": "medium_scale_10_clients",
     "description": "Medium group scalability test",
-    "clientCount": 10,
+    "clientCount": 7,
+    "videoClientCount": 3,
     "duration": 180000,
-    "playerRatio": 0.7,
     "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
   },
   {
     "name": "large_scale_15_clients",
     "description": "Large group stress test",
-    "clientCount": 15,
+    "clientCount": 11,
+    "videoClientCount": 4,
     "duration": 300000,
-    "playerRatio": 0.75,
     "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
   },
   {
     "name": "stress_test_20_clients",
     "description": "Maximum capacity stress test",
-    "clientCount": 20,
+    "clientCount": 16,
+    "videoClientCount": 4,
     "duration": 300000,
-    "playerRatio": 0.8,
     "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
   },
   {
     "name": "extreme_scale_30_clients",
     "description": "Extreme load test",
-    "clientCount": 30,
+    "clientCount": 25,
+    "videoClientCount": 5,
     "duration": 300000,
-    "playerRatio": 0.85,
     "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
   }
 ]
