@@ -113,7 +113,8 @@ export default function ClientServerVideoPage() {
 
         // Handle WebRTC stream availability notifications
         const playerConnections = new Map<string, RTCPeerConnection>()
-        ;(window as unknown).playerConnections = playerConnections
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ;(window as any).playerConnections = playerConnections
 
         sock.on("webrtc-stream-available", (data: { playerId: string; playerName: string }) => {
             console.log("📺 WebRTC stream available from:", data.playerName, data.playerId.substring(0, 8))
@@ -271,7 +272,8 @@ export default function ClientServerVideoPage() {
                 console.log(`🚫 Cleaned up WebRTC connection to player: ${playerId.substring(0, 8)}`)
             })
             playerConnections.clear()
-            ;(window as unknown).playerConnections = null
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            ;(window as any).playerConnections = null
             
             sock.disconnect()
             setConnectionStatus("Disconnected")

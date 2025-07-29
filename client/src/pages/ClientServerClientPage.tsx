@@ -49,7 +49,8 @@ export default function ClientServerClientPage() {
 
         // WebRTC signaling handlers - handle multiple viewer connections
         const viewerConnections = new Map<string, RTCPeerConnection>()
-        ;(window as unknown).viewerConnections = viewerConnections
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ;(window as any).viewerConnections = viewerConnections
 
         sock.on("webrtc-answer", (data: { viewerId: string; answer: RTCSessionDescriptionInit }) => {
             const pc = viewerConnections.get(data.viewerId)
@@ -126,7 +127,8 @@ export default function ClientServerClientPage() {
                 console.log(`🚫 Closed connection to viewer: ${viewerId}`)
             })
             viewerConnections.clear()
-            ;(window as unknown).viewerConnections = null
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            ;(window as any).viewerConnections = null
             
             sock.disconnect()
         }
