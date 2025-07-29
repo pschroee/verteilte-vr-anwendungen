@@ -32,22 +32,17 @@ load-tests/
 
 ### Prerequisites
 
-1. **Servers Running**: Ensure both servers are operational:
-   ```bash
-   # Terminal 1: Client-Server (port 3000)
-   cd ../server && npm run dev
-   
-   # Terminal 2: P2P Signaling (port 3001)  
-   cd ../p2p-server && npm run dev
-   
-   # Terminal 3: Frontend (port 5173)
-   cd ../client && npm run dev
-   ```
-
-2. **Install Dependencies**:
+1. **Install Dependencies**:
    ```bash
    npm install
    ```
+
+2. **Automatic Server Management**: The load tests now automatically start and manage all required servers:
+   - Client-Server (port 3000)
+   - P2P Signaling (port 3001)  
+   - Frontend (port 5173)
+   
+   No manual server startup required! 🎉
 
 ### Running Tests
 
