@@ -34,7 +34,7 @@ class BrowserManager:
     def __init__(self, config: BrowserConfig):
         self.config = config
         self.playwright: Optional[PlaywrightContextManager] = None
-        self.browser: Optional[Browser] = None
+        self.browsers: Dict[str, Browser] = {}  # Separate browser per client
         self.contexts: Dict[str, BrowserContext] = {}
         self.pages: Dict[str, Page] = {}
         self.metrics_callbacks: List[Callable[[ClientMetrics], None]] = []
@@ -57,14 +57,8 @@ class BrowserManager:
         )
 
         self.playwright = async_playwright()
-        playwright_instance = await self.playwright.start()
-
-        # Launch Chromium browser
-        launch_options = self.config.get_launch_options()
-        logger.info(f"🌐 Launching browser with options: {launch_options}")
-
-        self.browser = await playwright_instance.chromium.launch(**launch_options)
-        logger.info("✅ Browser launched successfully")
+        self.playwright_instance = await self.playwright.start()
+        logger.info("✅ Playwright started successfully")
 
     async def stop(self):
         """Clean up browser resources"""
@@ -83,12 +77,13 @@ class BrowserManager:
             except Exception as e:
                 logger.warning(f"Error closing context: {e}")
 
-        # Close browser
-        if self.browser:
+        # Close all browsers
+        for client_id, browser in self.browsers.items():
             try:
-                await self.browser.close()
+                await browser.close()
+                logger.info(f"🚫 Closed browser for {client_id}")
             except Exception as e:
-                logger.warning(f"Error closing browser: {e}")
+                logger.warning(f"Error closing browser for {client_id}: {e}")
 
         # Stop playwright
         if self.playwright:
@@ -124,9 +119,16 @@ class BrowserManager:
                 f"🔧 Creating client {client_id} for {architecture.value} ({client_type.value})"
             )
 
+            # Create separate browser instance for this client
+            logger.info(f"🌐 Launching separate browser for {client_id}...")
+            launch_options = self.config.get_launch_options()
+            browser = await self.playwright_instance.chromium.launch(**launch_options)
+            self.browsers[client_id] = browser
+            logger.info(f"✅ Browser launched for {client_id}")
+            
             # Create browser context
             logger.info(f"🔄 Creating browser context for {client_id}...")
-            context = await self.browser.new_context(
+            context = await browser.new_context(
                 viewport={
                     "width": self.config.viewport_width,
                     "height": self.config.viewport_height,
@@ -457,6 +459,12 @@ class BrowserManager:
             if client_id in self.contexts:
                 context = self.contexts.pop(client_id)
                 await context.close()
+                
+            # Close browser
+            if client_id in self.browsers:
+                browser = self.browsers.pop(client_id)
+                await browser.close()
+                logger.info(f"🚫 Closed browser for {client_id}")
 
         except Exception as e:
             logger.warning(f"Error cleaning up client {client_id}: {e}")
