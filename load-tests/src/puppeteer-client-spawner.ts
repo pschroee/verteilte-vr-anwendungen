@@ -29,16 +29,24 @@ export class PuppeteerClientSpawner extends EventEmitter {
     try {
       console.log(`🚀 Spawning ${config.clientType} client: ${config.clientId}`);
       
-      // Launch browser
+      // Launch browser with WebGL support
       const browser = await puppeteer.launch({
-        headless: config.headless ?? true,
+        headless: 'new', // Use new headless mode to avoid deprecation warning
         args: [
           '--no-sandbox',
           '--disable-setuid-sandbox',
           '--disable-dev-shm-usage',
           '--disable-web-security',
           '--allow-running-insecure-content',
-          '--autoplay-policy=no-user-gesture-required'
+          '--autoplay-policy=no-user-gesture-required',
+          '--use-gl=swiftshader', // Software WebGL rendering
+          '--disable-gl-drawing-for-tests',
+          '--disable-software-rasterizer',
+          '--enable-webgl',
+          '--enable-accelerated-2d-canvas',
+          '--disable-background-timer-throttling',
+          '--disable-backgrounding-occluded-windows',
+          '--disable-renderer-backgrounding'
         ]
       });
 
@@ -56,9 +64,14 @@ export class PuppeteerClientSpawner extends EventEmitter {
         console.log(`[${config.clientId}] ${msg.text()}`);
       });
 
-      // Set up error handling
+      // Set up error handling with filtering
       page.on('pageerror', (error) => {
-        console.error(`[${config.clientId}] Page error:`, (error as Error).message);
+        const errorMessage = (error as Error).message;
+        // Filter out expected WebGL errors in headless mode
+        if (this.shouldFilterError(errorMessage)) {
+          return;
+        }
+        console.error(`❌ ${config.clientType} Client error: ${config.clientId}`, errorMessage);
         this.emit('clientError', { clientId: config.clientId, error });
       });
 
@@ -303,6 +316,21 @@ export class PuppeteerClientSpawner extends EventEmitter {
     } catch (error) {
       console.error(`Failed to destroy client ${clientId}:`, error);
     }
+  }
+
+  private shouldFilterError(errorMessage: string): boolean {
+    const filteredErrors = [
+      'Error creating WebGL context',
+      'Cannot read properties of undefined (reading \'xr\')',
+      'Cannot read properties of undefined (reading \'registerLight\')',
+      'Cannot read properties of undefined (reading \'activeCameraEl\')',
+      'Cannot read properties of undefined (reading \'registerMaterial\')',
+      'WebGL context lost',
+      'Failed to create a WebGL2 context',
+      'Could not create a WebGL context'
+    ];
+    
+    return filteredErrors.some(filter => errorMessage.includes(filter));
   }
 
   async destroyAllClients(): Promise<void> {

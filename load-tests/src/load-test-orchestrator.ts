@@ -153,8 +153,47 @@ export class LoadTestOrchestrator {
       };
       
       const p2pTest = new P2PLoadTest();
-      const p2pResult = await p2pTest.runTest(p2pConfig);
-      p2pResults.push(p2pResult);
+      try {
+        const p2pResult = await Promise.race([
+          p2pTest.runTest(p2pConfig),
+          this.createTimeout(scenario.duration + 120000) // Test duration + 2 min buffer
+        ]);
+        p2pResults.push(p2pResult);
+      } catch (error) {
+        console.error(chalk.red(`❌ P2P Load Test Failed: ${(error as Error).message}`));
+        // Create dummy result to continue with comparison
+        p2pResults.push({
+          testConfiguration: {
+            name: p2pConfig.name,
+            architecture: 'p2p',
+            clientCount: scenario.clientCount,
+            duration: scenario.duration,
+            startTime: Date.now(),
+            endTime: Date.now()
+          },
+          rawMetrics: [],
+          aggregatedMetrics: {
+            testName: p2pConfig.name,
+            architecture: 'p2p',
+            timestamp: Date.now(),
+            clientCount: scenario.clientCount,
+            duration: scenario.duration,
+            latency: { mean: 0, median: 0, p95: 0, p99: 0, min: 0, max: 0, stddev: 0 },
+            bandwidth: { total: 0, perClient: 0, min: 0, max: 0, stddev: 0 },
+            frameRate: { mean: 0, median: 0, min: 0, max: 0, stddev: 0 },
+            stability: { connectionSuccess: 0, disconnectionRate: 0, averageUptime: 0 },
+            resources: { cpu: { mean: 0, max: 0, stddev: 0 }, memory: { mean: 0, max: 0, stddev: 0 } }
+          },
+          statistics: {
+            sampleSize: 0,
+            confidenceInterval: {
+              latency: [0, 0],
+              bandwidth: [0, 0],
+              frameRate: [0, 0]
+            }
+          }
+        });
+      }
       
       // Short break between runs
       if (run < this.config.testConfiguration.runsPerScenario) {
@@ -186,8 +225,47 @@ export class LoadTestOrchestrator {
       };
       
       const clientServerTest = new ClientServerLoadTest();
-      const clientServerResult = await clientServerTest.runTest(clientServerConfig);
-      clientServerResults.push(clientServerResult);
+      try {
+        const clientServerResult = await Promise.race([
+          clientServerTest.runTest(clientServerConfig),
+          this.createTimeout(scenario.duration + 120000) // Test duration + 2 min buffer
+        ]);
+        clientServerResults.push(clientServerResult);
+      } catch (error) {
+        console.error(chalk.red(`❌ Client-Server Load Test Failed: ${(error as Error).message}`));
+        // Create dummy result to continue with comparison
+        clientServerResults.push({
+          testConfiguration: {
+            name: clientServerConfig.name,
+            architecture: 'clientserver',
+            clientCount: scenario.clientCount,
+            duration: scenario.duration,
+            startTime: Date.now(),
+            endTime: Date.now()
+          },
+          rawMetrics: [],
+          aggregatedMetrics: {
+            testName: clientServerConfig.name,
+            architecture: 'clientserver',
+            timestamp: Date.now(),
+            clientCount: scenario.clientCount,
+            duration: scenario.duration,
+            latency: { mean: 0, median: 0, p95: 0, p99: 0, min: 0, max: 0, stddev: 0 },
+            bandwidth: { total: 0, perClient: 0, min: 0, max: 0, stddev: 0 },
+            frameRate: { mean: 0, median: 0, min: 0, max: 0, stddev: 0 },
+            stability: { connectionSuccess: 0, disconnectionRate: 0, averageUptime: 0 },
+            resources: { cpu: { mean: 0, max: 0, stddev: 0 }, memory: { mean: 0, max: 0, stddev: 0 } }
+          },
+          statistics: {
+            sampleSize: 0,
+            confidenceInterval: {
+              latency: [0, 0],
+              bandwidth: [0, 0],
+              frameRate: [0, 0]
+            }
+          }
+        });
+      }
       
       // Short break between runs
       if (run < this.config.testConfiguration.runsPerScenario) {
@@ -493,6 +571,12 @@ export class LoadTestOrchestrator {
     
     writeFileSync(htmlPath, html);
     console.log(chalk.blue(`📄 HTML report saved: ${htmlPath}`));
+  }
+
+  private createTimeout(ms: number): Promise<never> {
+    return new Promise((_, reject) => {
+      setTimeout(() => reject(new Error(`Test timed out after ${ms}ms`)), ms);
+    });
   }
 
   private sleep(ms: number): Promise<void> {

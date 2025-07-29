@@ -8,6 +8,7 @@
     "test:clientserver": "ts-node src/server-manager.ts ensure && ts-node src/clientserver-load-test.ts", 
     "test:comparison": "ts-node src/server-manager.ts ensure && ts-node src/load-test-orchestrator.ts",
     "test:comparison:manual": "ts-node src/load-test-orchestrator.ts",
+    "test:quick": "ts-node src/server-manager.ts ensure && ts-node src/quick-test.ts",
     "test:dry-run": "ts-node src/dry-run-test.ts",
     "report": "ts-node src/academic-report-generator.ts",
     "servers:start": "ts-node src/server-manager.ts start",
