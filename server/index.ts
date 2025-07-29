@@ -58,14 +58,21 @@ io.on("connection", (socket) => {
         // Send current players to the viewer
         socket.emit("currentPlayers", Object.values(players))
         
-        // Notify viewer about existing active streams
+        // Notify viewer about existing active streams and trigger connections
         activeStreams.forEach(playerId => {
             if (players[playerId]) {
-                socket.emit("videoStreamAvailable", {
+                console.log(`📺 Notified new viewer about existing stream: ${players[playerId].name}`)
+                socket.emit("webrtc-stream-available", {
                     playerId: playerId,
                     playerName: players[playerId].name
                 })
-                console.log(`📺 Notified new viewer about existing stream: ${players[playerId].name}`)
+                
+                // Trigger the player to create a connection to this viewer
+                const playerSocket = io.sockets.sockets.get(playerId)
+                if (playerSocket) {
+                    playerSocket.emit("viewer-request-stream", { viewerId: socket.id })
+                    console.log(`🔗 Requested player ${players[playerId].name} to connect to viewer ${socket.id}`)
+                }
             }
         })
         

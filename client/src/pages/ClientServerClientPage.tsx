@@ -71,6 +71,12 @@ export default function ClientServerClientPage() {
         sock.on("viewer-request-stream", (data: { viewerId: string }) => {
             console.log(`👁️ New viewer requesting stream: ${data.viewerId}`)
             
+            if (!canvasStreamRef.current) {
+                console.error('❌ No canvas stream available for viewer request')
+                return
+            }
+            
+            console.log('📺 Canvas stream available, creating connection to viewer...')
             if (canvasStreamRef.current) {
                 const createViewerConnection = async (viewerId: string) => {
                     const iceConfig = {
@@ -100,11 +106,13 @@ export default function ClientServerClientPage() {
                     const offer = await pc.createOffer()
                     await pc.setLocalDescription(offer)
                     
+                    console.log(`📤 Sending WebRTC offer to viewer: ${viewerId}`)
                     sock.emit('webrtc-offer', {
                         playerId: myId,
                         targetViewerId: viewerId,
                         offer: offer
                     })
+                    console.log(`✅ WebRTC offer sent to viewer: ${viewerId}`)
                 }
                 
                 createViewerConnection(data.viewerId).catch(console.error)
