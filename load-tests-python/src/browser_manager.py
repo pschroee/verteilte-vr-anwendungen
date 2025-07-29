@@ -123,8 +123,9 @@ class BrowserManager:
             
             await page.goto(url, wait_until='networkidle', timeout=self.config.timeout)
             
-            # Wait for page to be ready
-            await self._wait_for_page_ready(page, client_id)
+            # Wait for page to be ready (different timeouts for different roles)
+            max_wait = 5 if client_type == ClientType.PLAYER else 10
+            await self._wait_for_page_ready(page, client_id, max_wait)
             
             # Start metrics collection
             await self._start_metrics_collection(client_id, architecture, client_type)
@@ -137,9 +138,10 @@ class BrowserManager:
             await self._cleanup_client(client_id)
             return False
     
-    async def _wait_for_page_ready(self, page: Page, client_id: str, max_wait: int = 5):
+    async def _wait_for_page_ready(self, page: Page, client_id: str, max_wait: int):
         """Wait for page to be ready for testing"""
-        logger.info(f"⏳ Waiting for {client_id} page to be ready...")
+        role = "player" if max_wait == 5 else "viewer"
+        logger.info(f"⏳ Waiting for {client_id} ({role}) page to be ready (max {max_wait}s)...")
         
         start_time = time.time()
         while time.time() - start_time < max_wait:
