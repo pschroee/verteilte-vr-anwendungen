@@ -1,0 +1,39 @@
+{
+  "name": "load-tests",
+  "version": "1.0.0",
+  "description": "Academic load testing framework for P2P vs Client-Server VR streaming comparison",
+  "main": "src/load-test-orchestrator.ts",
+  "scripts": {
+    "test:p2p": "ts-node src/p2p-load-test.ts",
+    "test:clientserver": "ts-node src/clientserver-load-test.ts",
+    "test:comparison": "ts-node src/load-test-orchestrator.ts",
+    "test:dry-run": "ts-node src/dry-run-test.ts",
+    "report": "ts-node src/academic-report-generator.ts",
+    "dev": "ts-node --watch src/load-test-orchestrator.ts"
+  },
+  "keywords": [
+    "vr",
+    "load-testing",
+    "p2p",
+    "client-server",
+    "academic",
+    "performance"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "chalk": "^4.1.2",
+    "cli-progress": "^3.12.0",
+    "csv-writer": "^1.6.0",
+    "fs-extra": "^11.2.0",
+    "puppeteer": "^21.11.0",
+    "socket.io-client": "^4.8.1"
+  },
+  "devDependencies": {
+    "@types/cli-progress": "^3.11.6",
+    "@types/fs-extra": "^11.0.4",
+    "@types/node": "^22.15.16",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.8.3"
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "metricsConfig": {
+    "latency": {
+      "enabled": true,
+      "description": "Frame transmission latency measurement",
+      "unit": "ms",
+      "collectionMethod": "timestamp_diff",
+      "expectedRange": [10, 500]
+    },
+    "bandwidth": {
+      "enabled": true,
+      "description": "Data throughput per client",
+      "unit": "Mbps",
+      "collectionMethod": "bytes_per_second",
+      "expectedRange": [0.1, 50]
+    },
+    "frameRate": {
+      "enabled": true,
+      "description": "Actual frames per second achieved",
+      "unit": "fps",
+      "collectionMethod": "frame_counter",
+      "expectedRange": [10, 30]
+    },
+    "stability": {
+      "enabled": true,
+      "description": "Connection stability and dropout rate",
+      "unit": "percentage",
+      "collectionMethod": "connection_monitoring",
+      "expectedRange": [90, 100]
+    },
+    "resources": {
+      "enabled": true,
+      "description": "CPU and memory usage per client",
+      "unit": "percentage/MB",
+      "collectionMethod": "browser_performance_api",
+      "expectedRange": {
+        "cpu": [10, 80],
+        "memory": [50, 500]
+      }
+    }
+  },
+  "aggregationMethods": {
+    "latency": ["mean", "median", "p95", "p99", "min", "max", "stddev"],
+    "bandwidth": ["sum", "mean", "median", "min", "max"],
+    "frameRate": ["mean", "median", "min", "max", "stddev"],
+    "stability": ["mean", "min"],
+    "resources": ["mean", "max", "stddev"]
+  },
+  "outputFormats": {
+    "csv": {
+      "enabled": true,
+      "delimiter": ",",
+      "headers": true
+    },
+    "json": {
+      "enabled": true,
+      "prettyPrint": true
+    },
+    "html": {
+      "enabled": true,
+      "includeCharts": true
+    }
+  },
+  "academicSettings": {
+    "confidenceLevel": 0.95,
+    "significanceLevel": 0.05,
+    "minimumSampleSize": 30,
+    "statisticalTests": ["t-test", "mann-whitney", "anova"],
+    "chartTypes": ["line", "box", "histogram", "scatter"]
+  }
+}
