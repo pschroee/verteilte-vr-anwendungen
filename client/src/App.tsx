@@ -10,27 +10,13 @@ import P2PVideoPageHeadless from "./pages/P2PVideoPageHeadless"
 import ClientServerVideoPage from "./pages/ClientServerVideoPage"
 import ClientServerVideoPageHeadless from "./pages/ClientServerVideoPageHeadless"
 
-// Detect if running in automated/headless environment
-const isHeadlessEnvironment = () => {
-    // Check for common headless indicators
-    return (
-        typeof window !== 'undefined' && (
-            navigator.webdriver === true ||
-            window.navigator.userAgent.includes('HeadlessChrome') ||
-            window.navigator.userAgent.includes('PhantomJS') ||
-            // Check for Puppeteer
-            (window as any).chrome?.runtime?.onConnect === undefined &&
-            window.navigator.userAgent.includes('Chrome') ||
-            // Check if we're in a testing environment
-            process.env.NODE_ENV === 'test' ||
-            // Look for testing query parameter
-            window.location.search.includes('headless=true')
-        )
-    )
+// Only use headless when explicitly requested via query parameter
+const useHeadlessFromQuery = () => {
+    return typeof window !== 'undefined' && window.location.search.includes('headless=true')
 }
 
 export default function App() {
-    const useHeadless = isHeadlessEnvironment()
+    const useHeadless = useHeadlessFromQuery()
     
     return (
         <Switch>
