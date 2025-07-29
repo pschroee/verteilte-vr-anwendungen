@@ -132,7 +132,7 @@ export default function ClientServerClientPage() {
             
             sock.disconnect()
         }
-    }, [myId])
+    }, [])
 
     useEffect(() => {
         const sendPosition = () => {
