@@ -63,6 +63,58 @@ const rtcConfig = {
     iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
 }
 
+// WebRTC statistics tracking
+const webrtcStatsIntervals = new Map<string, any>()
+
+function startWebRTCStatsTracking(clientId: string, pc: RTCPeerConnection) {
+    // Clear any existing interval
+    const existingInterval = webrtcStatsIntervals.get(clientId)
+    if (existingInterval) {
+        clearInterval(existingInterval)
+    }
+    
+    // Track WebRTC stats every second
+    const interval = setInterval(async () => {
+        try {
+            const stats = await pc.getStats()
+            stats.forEach((report: any) => {
+                if (report.type === 'inbound-rtp' && report.mediaType === 'video') {
+                    // Track video frames received
+                    if (report.framesReceived) {
+                        videoFrames = report.framesReceived
+                    }
+                    if (report.bytesReceived) {
+                        videoDataBytes = report.bytesReceived
+                    }
+                } else if (report.type === 'outbound-rtp' && report.mediaType === 'video') {
+                    // Track video frames sent
+                    if (report.framesSent) {
+                        videoFrames = Math.max(videoFrames, report.framesSent)
+                    }
+                    if (report.bytesSent) {
+                        videoDataBytes = Math.max(videoDataBytes, report.bytesSent)
+                    }
+                }
+            })
+        } catch (error) {
+            // Ignore errors - connection might be closed
+        }
+    }, 1000)
+    
+    webrtcStatsIntervals.set(clientId, interval)
+    
+    // Clean up when connection closes
+    pc.addEventListener('connectionstatechange', () => {
+        if (pc.connectionState === 'closed' || pc.connectionState === 'failed') {
+            const interval = webrtcStatsIntervals.get(clientId)
+            if (interval) {
+                clearInterval(interval)
+                webrtcStatsIntervals.delete(clientId)
+            }
+        }
+    })
+}
+
 // Helper function to create WebRTC peer connection for a client
 function createPeerConnection(clientId: string, clientType: 'player' | 'viewer'): RTCPeerConnection {
     console.log(`🔗 Creating WebRTC peer connection for ${clientType}: ${clientId}`)
@@ -84,7 +136,10 @@ function createPeerConnection(clientId: string, clientType: 'player' | 'viewer')
     pc.onconnectionstatechange = () => {
         console.log(`🔌 WebRTC connection state for ${clientType} ${clientId}: ${pc.connectionState}`)
         
-        if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+        if (pc.connectionState === 'connected') {
+            // Track WebRTC connection establishment
+            webrtcConnections++
+        } else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
             console.log(`💥 WebRTC connection ${pc.connectionState} for ${clientType} ${clientId}`)
             // Clean up
             const client = allClients.get(clientId)
@@ -105,6 +160,9 @@ function createPeerConnection(clientId: string, clientType: 'player' | 'viewer')
                 client.receivedStream = stream
                 client.hasVideoStream = true
                 console.log(`✅ Stored video stream for player ${clientId}`)
+                
+                // Start WebRTC statistics tracking for this player connection
+                startWebRTCStatsTracking(clientId, pc)
                 
                 // Notify all viewers about the stream mapping
                 viewers.forEach(viewer => {
@@ -512,11 +570,7 @@ io.on("connection", (socket: Socket) => {
         }
     })
 
-    // Handle video frame data (for metrics)
-    socket.on("videoFrame", () => {
-        videoFrames++
-        videoDataBytes += 1024 // Estimate frame size
-    })
+    // Note: Video frame tracking is now handled via WebRTC statistics in startWebRTCStatsTracking()
 
     // Handle disconnect
     socket.on("disconnect", () => {
