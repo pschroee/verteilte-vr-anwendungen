@@ -585,6 +585,20 @@ export default function P2PClientPage() {
                 canvasStreamRef.current = stream
                 console.log('🎥 Stream created:', stream)
                 console.log('📊 Stream tracks:', stream.getTracks())
+                
+                // Apply resolution constraints to the video track
+                const videoTrack = stream.getVideoTracks()[0]
+                if (videoTrack) {
+                    videoTrack.applyConstraints({
+                        width: { max: 640 },
+                        height: { max: 480 },
+                        frameRate: { max: 30 }
+                    }).then(() => {
+                        console.log('✅ Applied video constraints: max 640x480 @ 30fps')
+                    }).catch(err => {
+                        console.warn('⚠️ Could not apply video constraints:', err)
+                    })
+                }
 
                 // Add stream to existing peer connections
                 Object.values(peersRef.current).forEach((pc) => {
@@ -594,41 +608,9 @@ export default function P2PClientPage() {
                     })
                 })
 
-                const video = document.createElement('video')
-                video.autoplay = true
-                video.muted = true // Important for autoplay
-                video.playsInline = true
-                video.srcObject = stream
-                video.style.position = 'fixed'
-                video.style.top = '10px'
-                video.style.right = '10px'
-                video.style.zIndex = '9999'
-                video.style.width = '200px'
-                video.style.height = 'auto'
-                video.style.border = '2px solid red'
-                video.style.backgroundColor = 'black'
-                
-                // Add event handlers
-                video.onloadedmetadata = () => {
-                    console.log('✅ Video metadata loaded')
-                    video.play().catch(e => console.error('Video play error:', e))
-                }
-                
-                video.onplay = () => {
-                    console.log('▶️ Video started playing')
-                }
-                
-                video.onerror = (e) => {
-                    console.error('❌ Video error:', e)
-                }
-
-                document.body.appendChild(video)
-                console.log('✅ Canvas capture preview created and added to DOM')
+                console.log('✅ Canvas capture setup complete')
 
                 cleanup = () => {
-                    if (video.parentNode) {
-                        document.body.removeChild(video)
-                    }
                     stream.getTracks().forEach(track => track.stop())
                     canvasStreamRef.current = null
                 }
