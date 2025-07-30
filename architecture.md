@@ -440,12 +440,19 @@ interface MetricsData {
 }
 ```
 
-**Load Testing Integration**: The Python load testing framework (`/load-tests-python/`) automatically:
+**Load Testing Integration**: The Python load testing framework (`/load-tests/`) automatically:
 1. Starts metrics collection when tests begin
 2. Collects real-time server performance data
 3. Aggregates client and server metrics for comprehensive analysis
 4. Provides statistical comparison between architectures
 5. Graceful shutdown with clean output (no error warnings)
+
+**Real Metrics Collection**: The framework focuses exclusively on reliable, measurable data:
+- **WebRTC Bandwidth**: Actual video throughput via `getStats()` API (`bytesSent`/`bytesReceived`)
+- **Browser Memory**: Real JavaScript heap usage via `performance.memory.usedJSHeapSize`
+- **Server Memory**: Node.js process memory via `process.memoryUsage()`  
+- **Connection Rates**: Real WebSocket/WebRTC connection success/failure tracking
+- **Excluded Unreliable Metrics**: No simulated latency, frame rate, or CPU usage
 
 **Benefits**:
 - Academic-quality performance research capability
@@ -453,6 +460,7 @@ interface MetricsData {
 - Comprehensive bandwidth and resource utilization tracking
 - Statistical validation of architecture efficiency claims
 - Professional test output suitable for research documentation
+- Data integrity through elimination of simulated/placeholder metrics
 
 ### P2P Bandwidth Optimization Challenge
 **Problem**: P2P clients were sending video streams to all connected peers, including other clients who don't need them, causing excessive bandwidth usage.

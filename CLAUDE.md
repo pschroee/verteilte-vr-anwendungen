@@ -38,6 +38,8 @@ This project implements a P2P VR video streaming architecture:
 - **Academic-quality performance comparison with statistical analysis**
 - **Real VR scene rendering and WebRTC connection testing**
 - **WebRTC star topology metrics tracking for clientserver architecture**
+- **Real metrics collection only**: WebRTC bandwidth, browser memory, server memory
+- **Excluded unreliable metrics**: No simulated latency, frame rate, or CPU usage
 
 ## Critical Technical Details
 
@@ -112,6 +114,27 @@ python main.py single --scenario baseline_2_clients --architecture clientserver
 - **Markdown**: Human-readable summary reports
 - **Console Output**: Real-time detailed results with statistical analysis
 - **Statistical Analysis**: T-tests, effect sizes, confidence intervals
+
+### Metrics Collection Quality (2025 Improvements)
+**Real Metrics Only** - The framework was updated to collect only reliable, measurable data:
+
+**Reliable Metrics Collected**:
+- **WebRTC Bandwidth**: Actual video throughput via `getStats()` API (`bytesSent`/`bytesReceived`)
+- **Browser Memory**: Real JavaScript heap usage via `performance.memory.usedJSHeapSize`
+- **Server Memory**: Node.js process memory via `process.memoryUsage()`
+- **Connection Success Rates**: Real WebSocket/WebRTC connection establishment tracking
+- **Video Stream Counts**: Live DOM queries counting active video elements
+
+**Excluded Unreliable Metrics**:
+- ❌ **Latency**: Browser navigation timing not accurate for real-time VR streaming
+- ❌ **Frame Rate**: WebGL canvas FPS cannot be reliably measured from browser APIs
+- ❌ **CPU Usage**: Browser APIs don't provide accurate system CPU metrics
+
+**Quality Improvements**:
+- Removed all simulated/placeholder data (was: latency=10ms, frame_rate=30fps, cpu=20%)
+- Added WebRTC stats exposure to all client pages for load testing access
+- Enhanced server memory tracking with real Node.js process metrics
+- Statistical analysis now only performed on measurable, reliable data
 
 ## Development Commands
 
