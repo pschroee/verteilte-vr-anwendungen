@@ -244,7 +244,9 @@ export default function P2PVideoPage() {
             }
 
             const handleChannelMessage = (message: ChannelMessage, fromPeer: string) => {
-                console.log("📨 Received message:", message.type, "from peer:", fromPeer)
+                if (message.type !== "playerMoved") {
+                    console.log("📨 Received message:", message.type, "from peer:", fromPeer)
+                }
                 
                 switch (message.type) {
                     case "clientHello":

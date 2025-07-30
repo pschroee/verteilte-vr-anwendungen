@@ -194,7 +194,9 @@ export default function P2PClientPage() {
         dc.onmessage = (ev) => {
             try {
                 const msg: ChannelMessage = JSON.parse(ev.data)
-                console.log("📨 Received message:", msg.type, "from peer:", peerId)
+                if (msg.type !== "playerMoved") {
+                    console.log("📨 Received message:", msg.type, "from peer:", peerId)
+                }
 
                 switch (msg.type) {
                     case "clientHello":
@@ -249,7 +251,6 @@ export default function P2PClientPage() {
                         break
                     case "playerMoved":
                         if (!authenticatedPeersRef.current.has(peerId)) {
-                            console.log("⚠️ Ignoring playerMoved from unauthenticated peer:", peerId)
                             break
                         }
                         setPlayers((prev) => {
@@ -357,6 +358,19 @@ export default function P2PClientPage() {
 
             pc.onconnectionstatechange = () => {
                 console.log(`🔌 Connection state with ${remoteId}: ${pc.connectionState}`)
+                
+                if (pc.connectionState === 'failed') {
+                    console.error(`❌ Connection failed with ${remoteId}`)
+                } else if (pc.connectionState === 'disconnected') {
+                    console.warn(`⚠️ Connection disconnected with ${remoteId}`)
+                } else if (pc.connectionState === 'connected') {
+                    console.log(`✅ Connection established with ${remoteId}`)
+                    
+                    // Log current senders for debugging
+                    const senders = pc.getSenders()
+                    const videoSenders = senders.filter(s => s.track && s.track.kind === 'video')
+                    console.log(`📊 ${remoteId} has ${videoSenders.length} video senders, ${senders.length} total senders`)
+                }
             }
 
             // Add video tracks initially if we have canvas stream available, they'll be removed if peer is a client
@@ -733,7 +747,8 @@ export default function P2PClientPage() {
                 }
 
                 // Add stream to ALL existing peer connections (will be removed from clients later)
-                console.log(`📺 Canvas stream ready, adding to ${Object.keys(peersRef.current).length} existing connections`)
+                const connectionCount = Object.keys(peersRef.current).length
+                console.log(`📺 Canvas stream ready, adding to ${connectionCount} existing connections`)
                 
                 Object.entries(peersRef.current).forEach(([peerId, pc]) => {
                     // Check if this connection already has video tracks
