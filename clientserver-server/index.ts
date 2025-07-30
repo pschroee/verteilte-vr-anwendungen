@@ -1,6 +1,7 @@
 import http from "http"
 import { Server as IOServer, Socket } from "socket.io"
 import { randomUUID } from "crypto"
+import { RTCPeerConnection, RTCSessionDescription, RTCIceCandidate, MediaStream } from "@koush/wrtc"
 
 // Metrics collection system
 interface MetricsData {
@@ -36,6 +37,8 @@ interface ClientInfo {
     name?: string
     hasVideoStream?: boolean
     position?: { x: number; y: number; z: number }
+    peerConnection?: RTCPeerConnection
+    receivedStream?: MediaStream
 }
 
 let totalConnections = 0
@@ -53,6 +56,94 @@ const activeSessions = new Map<string, MetricsSession>()
 const players = new Map<string, ClientInfo>()
 const viewers = new Map<string, ClientInfo>()
 const allClients = new Map<string, ClientInfo>()
+
+// WebRTC configuration
+const rtcConfig = {
+    iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
+}
+
+// Helper function to create WebRTC peer connection for a client
+function createPeerConnection(clientId: string, clientType: 'player' | 'viewer'): RTCPeerConnection {
+    console.log(`🔗 Creating WebRTC peer connection for ${clientType}: ${clientId}`)
+    
+    const pc = new RTCPeerConnection(rtcConfig)
+    
+    pc.onicecandidate = (event) => {
+        if (event.candidate) {
+            const client = allClients.get(clientId)
+            if (client) {
+                console.log(`🧊 Sending ICE candidate to ${clientType} ${clientId}`)
+                client.socket.emit("ice-candidate", {
+                    candidate: event.candidate
+                })
+            }
+        }
+    }
+    
+    pc.onconnectionstatechange = () => {
+        console.log(`🔌 WebRTC connection state for ${clientType} ${clientId}: ${pc.connectionState}`)
+        
+        if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+            console.log(`💥 WebRTC connection ${pc.connectionState} for ${clientType} ${clientId}`)
+            // Clean up
+            const client = allClients.get(clientId)
+            if (client) {
+                client.peerConnection = undefined
+                client.receivedStream = undefined
+            }
+        }
+    }
+    
+    // For players: receive their video stream
+    if (clientType === 'player') {
+        pc.ontrack = (event) => {
+            console.log(`📺 Received video track from player: ${clientId}`)
+            const [stream] = event.streams
+            const client = players.get(clientId)
+            if (client && stream) {
+                client.receivedStream = stream
+                client.hasVideoStream = true
+                console.log(`✅ Stored video stream for player ${clientId}`)
+                
+                // Relay this stream to all viewers
+                relayStreamToViewers(clientId, stream)
+            }
+        }
+    }
+    
+    return pc
+}
+
+// Helper function to relay a player's stream to all viewers
+async function relayStreamToViewers(playerId: string, stream: MediaStream) {
+    console.log(`📡 Relaying stream from player ${playerId} to ${viewers.size} viewers`)
+    
+    for (const [viewerId, viewer] of viewers) {
+        if (viewer.peerConnection) {
+            console.log(`📤 Adding stream tracks to viewer ${viewerId}`)
+            
+            // Add all tracks from the player's stream to the viewer's peer connection
+            stream.getTracks().forEach(track => {
+                viewer.peerConnection!.addTrack(track, stream)
+            })
+            
+            // Create and send offer to viewer
+            try {
+                const offer = await viewer.peerConnection.createOffer()
+                await viewer.peerConnection.setLocalDescription(offer)
+                
+                viewer.socket.emit("webrtc-offer", {
+                    playerId: playerId,
+                    offer: offer
+                })
+                
+                console.log(`📤 Sent WebRTC offer to viewer ${viewerId} for player ${playerId}`)
+            } catch (error) {
+                console.error(`❌ Error creating offer for viewer ${viewerId}:`, error)
+            }
+        }
+    }
+}
 
 const httpServer = http.createServer((req, res) => {
     const url = new URL(req.url || '', `http://${req.headers.host}`)
@@ -212,6 +303,9 @@ io.on("connection", (socket: Socket) => {
         clientInfo.type = 'viewer'
         viewers.set(clientId, clientInfo)
         
+        // Create WebRTC peer connection for this viewer
+        clientInfo.peerConnection = createPeerConnection(clientId, 'viewer')
+        
         // Send current player list to the new viewer
         const playerList = Array.from(players.values()).map(p => ({
             id: p.id,
@@ -222,6 +316,15 @@ io.on("connection", (socket: Socket) => {
         socket.emit("viewerRegistered", { viewerId: clientId })
         socket.emit("playersUpdate", playerList)
         bytesOut += JSON.stringify(playerList).length
+        
+        // If there are players with active streams, relay them to this new viewer
+        for (const [playerId, player] of players) {
+            if (player.receivedStream) {
+                console.log(`📡 Relaying existing stream from player ${playerId} to new viewer ${clientId}`)
+                relayStreamToViewers(playerId, player.receivedStream)
+                break // Only need to call once, it will handle all viewers
+            }
+        }
     })
 
     // Handle video stream start notification from players
@@ -284,26 +387,61 @@ io.on("connection", (socket: Socket) => {
         }
     })
 
-    // Handle WebRTC signaling between players and viewers
-    socket.on("signal", (payload: { to: string; signal: any; type?: 'offer' | 'answer' | 'ice' }) => {
-        const { to, signal, type } = payload
-        const targetSocket = allClients.get(to)
+    // Handle WebRTC connection setup for players (players connect to server)
+    socket.on("webrtc-offer", async (data: { offer: any }) => {
+        const client = allClients.get(clientId)
+        if (!client) return
         
-        if (targetSocket) {
-            console.log(`🔄 Relaying ${type || 'signal'} from ${clientId} to ${to}`)
-            targetSocket.socket.emit("signal", {
-                from: clientId,
-                signal: signal,
-                type: type
-            })
-            signalMessages++
-            webrtcConnections = Math.max(webrtcConnections, players.size * viewers.size)
+        console.log(`📥 Received WebRTC offer from ${client.type} ${clientId}`)
+        
+        // Create peer connection if not exists
+        if (!client.peerConnection) {
+            client.peerConnection = createPeerConnection(clientId, client.type)
+        }
+        
+        try {
+            // Set remote description from client's offer
+            await client.peerConnection.setRemoteDescription(new RTCSessionDescription(data.offer))
             
-            const messageSize = JSON.stringify(payload).length
-            bytesIn += messageSize
-            bytesOut += JSON.stringify({ from: clientId, signal }).length
-        } else {
-            console.warn(`⚠️ Target client ${to} not found for signal relay`)
+            // Create answer
+            const answer = await client.peerConnection.createAnswer()
+            await client.peerConnection.setLocalDescription(answer)
+            
+            // Send answer back to client
+            socket.emit("webrtc-answer", { answer })
+            
+            console.log(`📤 Sent WebRTC answer to ${client.type} ${clientId}`)
+            signalMessages++
+        } catch (error) {
+            console.error(`❌ Error handling WebRTC offer from ${clientId}:`, error)
+        }
+    })
+    
+    // Handle WebRTC answers from viewers
+    socket.on("webrtc-answer", async (data: { answer: any }) => {
+        const client = allClients.get(clientId)
+        if (!client || !client.peerConnection) return
+        
+        console.log(`📥 Received WebRTC answer from viewer ${clientId}`)
+        
+        try {
+            await client.peerConnection.setRemoteDescription(new RTCSessionDescription(data.answer))
+            console.log(`✅ WebRTC connection established with viewer ${clientId}`)
+        } catch (error) {
+            console.error(`❌ Error handling WebRTC answer from ${clientId}:`, error)
+        }
+    })
+    
+    // Handle ICE candidates
+    socket.on("ice-candidate", async (data: { candidate: any }) => {
+        const client = allClients.get(clientId)
+        if (!client || !client.peerConnection) return
+        
+        try {
+            await client.peerConnection.addIceCandidate(new RTCIceCandidate(data.candidate))
+            console.log(`🧊 Added ICE candidate from ${client.type} ${clientId}`)
+        } catch (error) {
+            console.error(`❌ Error adding ICE candidate from ${clientId}:`, error)
         }
     })
 
