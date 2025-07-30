@@ -540,13 +540,13 @@ export default function P2PVideoPage() {
                 <h3>Connection Status</h3>
                 <p><strong>Status:</strong> {connectionStatus}</p>
                 <p><strong>Connected Peers:</strong> {connectedPeers.length}</p>
-                <p><strong>Total Players:</strong> {Object.keys(players).length}</p>
+                <p><strong>Total Players:</strong> {Object.values(players).filter(player => player).length}</p>
             </div>
 
             {/* Players List */}
             <div style={{ marginBottom: '20px' }}>
                 <h3>Players in VR World</h3>
-                {Object.keys(players).length === 0 ? (
+                {Object.values(players).filter(player => player).length === 0 ? (
                     <p style={{ color: '#666', fontStyle: 'italic' }}>
                         No players found. Make sure P2P clients are running and connected.
                     </p>
