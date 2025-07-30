@@ -1,27 +1,14 @@
 import { useEffect, useState, useRef, useMemo, useCallback } from "react"
 import io from "socket.io-client"
-import type { PlayerState, Players } from "../types"
+import type { Players } from "../types"
 import UiPanel from "../components/UiPanel"
 import VrScene from "../components/VrScene"
-
-// Interface for A-Frame camera
-interface CameraElement {
-    getAttribute: <T extends { x: number; y: number; z: number }>(name: string) => T | null
-}
-
-// WebRTC signaling payload
-interface SignalPayload {
-    from: string
-    to: string
-    signal: any
-    type?: 'offer' | 'answer' | 'ice'
-}
 
 export default function ClientServerClientPage() {
     const [myId, setMyId] = useState<string | null>(null)
     const [myName, setMyName] = useState<string>("")
     const [players, setPlayers] = useState<Players>({})
-    const [connectionStatus, setConnectionStatus] = useState<string>("Connecting...")
+    const [, setConnectionStatus] = useState<string>("Connecting...")
     
     // Refs for server connection and single WebRTC connection to server
     const socketRef = useRef<any>(null)
@@ -29,7 +16,7 @@ export default function ClientServerClientPage() {
     
     // A-Frame and video streaming refs
     const canvasStreamRef = useRef<MediaStream | null>(null)
-    const intervalRef = useRef<NodeJS.Timeout | null>(null)
+    const intervalRef = useRef<number | null>(null)
     
     // Track if we've registered as a player
     const isRegisteredRef = useRef<boolean>(false)

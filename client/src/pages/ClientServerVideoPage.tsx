@@ -9,12 +9,6 @@ interface PlayerInfo {
     hasVideoStream: boolean
 }
 
-// WebRTC signaling payload
-interface SignalPayload {
-    from: string
-    signal: any
-    type?: 'offer' | 'answer' | 'ice'
-}
 
 export default function ClientServerVideoPage() {
     const [players, setPlayers] = useState<Players>({})
@@ -82,17 +76,6 @@ export default function ClientServerVideoPage() {
 
     // In the new architecture, we don't need to request individual streams
     // The server automatically sends all available streams to viewers
-
-    // Request streams from all available players with video
-    const requestAllAvailableStreams = () => {
-        console.log(`📺 Requesting streams from all available players`)
-        
-        availablePlayers.forEach(player => {
-            if (player.hasVideoStream && !requestedStreamsRef.current.has(player.id)) {
-                requestStreamFromPlayer(player.id)
-            }
-        })
-    }
 
     useEffect(() => {
         const sock = io("http://localhost:3000")
@@ -162,7 +145,7 @@ export default function ClientServerVideoPage() {
                 setAvailablePlayers(prev => {
                     return prev.map(player => 
                         player.id === data.playerId 
-                            ? { ...player, name: data.playerName }
+                            ? { ...player, name: data.playerName! }
                             : player
                     )
                 })
@@ -395,9 +378,9 @@ export default function ClientServerVideoPage() {
                 <h4>Debug Information</h4>
                 <p><strong>Server Connection:</strong> {connectionStatus}</p>
                 <p><strong>Available Players:</strong> {availablePlayers.length}</p>
-                <p><strong>Active WebRTC Connections:</strong> {Object.keys(playerConnectionsRef.current).length}</p>
+                <p><strong>Server WebRTC Connection:</strong> {serverPeerConnectionRef.current ? 'Connected' : 'Disconnected'}</p>
                 <p><strong>Active Video Streams:</strong> {Object.keys(videoStreams).length}</p>
-                <p><strong>Requested Streams:</strong> {Array.from(requestedStreamsRef.current).length}</p>
+                <p><strong>Connection State:</strong> {serverPeerConnectionRef.current?.connectionState || 'None'}</p>
                 <div style={{ fontSize: '0.8em', color: '#666', marginTop: '10px' }}>
                     <strong>Player IDs:</strong> {availablePlayers.map(p => p.id.substring(0, 8)).join(', ') || 'None'}
                 </div>
