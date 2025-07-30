@@ -11,6 +11,7 @@ interface CameraElement {
 
 // B) Channel-Nachrichten-Typen
 type ChannelMessage =
+    | { type: "clientHello"; clientType: "p2p-client" | "p2p-viewer" }
     | { type: "fullState"; players: Players }
     | { type: "newPlayer"; player: PlayerState }
     | { type: "playerMoved"; id: string; position: PlayerState["position"] }
@@ -81,6 +82,9 @@ export default function P2PClientPage() {
     // Track which peers have sent us player data (these are clients, not viewers)
     const clientPeersRef = useRef<Set<string>>(new Set())
     
+    // Track which peers have sent clientHello (only process messages from authenticated peers)
+    const authenticatedPeersRef = useRef<Set<string>>(new Set())
+    
     // Helper function to remove video tracks from client peer connections
     const removeVideoTracksFromClient = useCallback((peerId: string) => {
         const pc = peersRef.current[peerId]
@@ -105,6 +109,16 @@ export default function P2PClientPage() {
         dc.onopen = () => {
             console.log("📬 DataChannel open zu Peer", peerId)
 
+            // Send clientHello to identify ourselves as a P2P client
+            const helloMsg: ChannelMessage = {
+                type: "clientHello",
+                clientType: "p2p-client"
+            }
+            if (dc.readyState === "open") {
+                console.log("👋 Sending clientHello to", peerId)
+                dc.send(JSON.stringify(helloMsg))
+            }
+
             // Sende sofort unseren aktuellen Player-State
             setPlayers((currentPlayers) => {
                 const myPlayerId = Object.keys(currentPlayers).find((id) => id !== peerId)
@@ -128,12 +142,24 @@ export default function P2PClientPage() {
                 console.log("📨 Received message:", msg.type, "from peer:", peerId)
 
                 switch (msg.type) {
+                    case "clientHello":
+                        console.log("👋 Received clientHello from", peerId, "type:", msg.clientType)
+                        authenticatedPeersRef.current.add(peerId)
+                        
+                        if (msg.clientType === "p2p-client") {
+                            // This peer is another P2P client, remove video tracks
+                            if (!clientPeersRef.current.has(peerId)) {
+                                clientPeersRef.current.add(peerId)
+                                removeVideoTracksFromClient(peerId)
+                            }
+                        }
+                        // If clientType is "p2p-viewer", keep video tracks (do nothing)
+                        break
                     case "fullState":
                         console.log("🔄 Updating fullState with players:", Object.keys(msg.players))
-                        // Mark this peer as a client (sends player data) and remove video tracks
-                        if (!clientPeersRef.current.has(peerId)) {
-                            clientPeersRef.current.add(peerId)
-                            removeVideoTracksFromClient(peerId)
+                        if (!authenticatedPeersRef.current.has(peerId)) {
+                            console.log("⚠️ Ignoring fullState from unauthenticated peer:", peerId)
+                            break
                         }
                         setPlayers((prev) => {
                             const merged: Players = { ...prev }
@@ -149,10 +175,9 @@ export default function P2PClientPage() {
                         break
                     case "newPlayer":
                         console.log("👤 Adding new player:", msg.player.name, msg.player.id)
-                        // Mark this peer as a client (sends player data) and remove video tracks
-                        if (!clientPeersRef.current.has(peerId)) {
-                            clientPeersRef.current.add(peerId)
-                            removeVideoTracksFromClient(peerId)
+                        if (!authenticatedPeersRef.current.has(peerId)) {
+                            console.log("⚠️ Ignoring newPlayer from unauthenticated peer:", peerId)
+                            break
                         }
                         setPlayers((prev) => {
                             if (prev[msg.player.id]) {
@@ -166,10 +191,9 @@ export default function P2PClientPage() {
                         })
                         break
                     case "playerMoved":
-                        // Mark this peer as a client (sends player data) and remove video tracks
-                        if (!clientPeersRef.current.has(peerId)) {
-                            clientPeersRef.current.add(peerId)
-                            removeVideoTracksFromClient(peerId)
+                        if (!authenticatedPeersRef.current.has(peerId)) {
+                            console.log("⚠️ Ignoring playerMoved from unauthenticated peer:", peerId)
+                            break
                         }
                         setPlayers((prev) => {
                             if (!prev[msg.id]) {
@@ -194,10 +218,9 @@ export default function P2PClientPage() {
                         })
                         break
                     case "playerNameChange":
-                        // Mark this peer as a client (sends player data) and remove video tracks
-                        if (!clientPeersRef.current.has(peerId)) {
-                            clientPeersRef.current.add(peerId)
-                            removeVideoTracksFromClient(peerId)
+                        if (!authenticatedPeersRef.current.has(peerId)) {
+                            console.log("⚠️ Ignoring playerNameChange from unauthenticated peer:", peerId)
+                            break
                         }
                         setPlayers((prev) => {
                             if (!prev[msg.id]) {
@@ -222,6 +245,10 @@ export default function P2PClientPage() {
                         break
                     case "playerDisconnected":
                         console.log("👋 Player disconnected:", msg.id)
+                        if (!authenticatedPeersRef.current.has(peerId)) {
+                            console.log("⚠️ Ignoring playerDisconnected from unauthenticated peer:", peerId)
+                            break
+                        }
                         setPlayers((prev) => {
                             const copy = { ...prev }
                             delete copy[msg.id]
@@ -275,9 +302,8 @@ export default function P2PClientPage() {
                 console.log(`🔌 Connection state with ${remoteId}: ${pc.connectionState}`)
             }
 
-            // Add canvas stream if available (but only to viewers, not to other clients)
+            // Add canvas stream if available - always add initially, remove later if peer is identified as client
             if (canvasStreamRef.current) {
-                // Add tracks immediately to maintain connection, but we'll check peer type later
                 canvasStreamRef.current.getTracks().forEach((track) => {
                     console.log('📤 Adding existing canvas track to new peer:', track.kind)
                     pc.addTrack(track, canvasStreamRef.current!)
@@ -511,6 +537,7 @@ export default function P2PClientPage() {
             // Clear ICE candidate queue and client tracking
             delete iceCandidateQueues.current[leftId]
             clientPeersRef.current.delete(leftId)
+            authenticatedPeersRef.current.delete(leftId)
 
             setPlayers((prev) => {
                 const copy = { ...prev }
@@ -565,7 +592,7 @@ export default function P2PClientPage() {
                 }
             })
         }
-    }, [shouldInitiate, createPeerConnection])
+    }, [shouldInitiate, createPeerConnection, processQueuedIceCandidates])
 
     // ──────────────────────────────────────────────────────────────────────────
     // 6) Position Broadcasting

@@ -4,6 +4,7 @@ import type { Players } from "../types"
 
 // Channel message types for communication with P2P clients
 type ChannelMessage =
+    | { type: "clientHello"; clientType: "p2p-client" | "p2p-viewer" }
     | { type: "fullState"; players: Players }
     | { type: "newPlayer"; player: { id: string; name: string; position: { x: number; y: number; z: number } } }
     | { type: "playerMoved"; id: string; position: { x: number; y: number; z: number } }
@@ -86,6 +87,17 @@ export default function P2PVideoPage() {
 
                     dataChannel.onopen = () => {
                         console.log("📬 Data channel opened with:", remoteId)
+                        
+                        // Send clientHello to identify ourselves as a P2P viewer
+                        const helloMsg: ChannelMessage = {
+                            type: "clientHello",
+                            clientType: "p2p-viewer"
+                        }
+                        if (dataChannel.readyState === "open") {
+                            console.log("👋 Sending clientHello to", remoteId, "as p2p-viewer")
+                            dataChannel.send(JSON.stringify(helloMsg))
+                        }
+                        
                         setConnectedPeers(prev => {
                             const newPeers = [...prev.filter(id => id !== remoteId), remoteId]
                             setConnectionStatus(`Connected to ${newPeers.length} peer(s)`)
@@ -120,6 +132,17 @@ export default function P2PVideoPage() {
 
                     dataChannel.onopen = () => {
                         console.log("📬 Incoming data channel opened with:", remoteId)
+                        
+                        // Send clientHello to identify ourselves as a P2P viewer
+                        const helloMsg: ChannelMessage = {
+                            type: "clientHello",
+                            clientType: "p2p-viewer"
+                        }
+                        if (dataChannel.readyState === "open") {
+                            console.log("👋 Sending clientHello to", remoteId, "as p2p-viewer")
+                            dataChannel.send(JSON.stringify(helloMsg))
+                        }
+                        
                         setConnectedPeers(prev => {
                             const newPeers = [...prev.filter(id => id !== remoteId), remoteId]
                             setConnectionStatus(`Connected to ${newPeers.length} peer(s)`)
@@ -224,6 +247,10 @@ export default function P2PVideoPage() {
                 console.log("📨 Received message:", message.type, "from peer:", fromPeer)
                 
                 switch (message.type) {
+                    case "clientHello":
+                        console.log("👋 Received clientHello from", fromPeer, "type:", message.clientType)
+                        // P2P-Video doesn't need to do anything special with clientHello
+                        break
                     case "fullState":
                         console.log("🔄 Received fullState from peer:", fromPeer, "with players:", Object.keys(message.players))
                         // Replace all players from this peer, but keep players from other peers
