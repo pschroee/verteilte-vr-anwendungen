@@ -214,6 +214,63 @@ Receive: Other Clients → WebRTC MediaStream → Video overlay in VR scene
 | **Optimal Scale** | 15+ participants | 2-10 participants |
 | **Bottleneck** | Server WebRTC processing | Client bandwidth/CPU |
 
+### Detailed Stream Flow Analysis
+
+#### Client-Server: Server-Centric Scaling
+**Stream Multiplication Pattern**: N Players × M Viewers = N×M total streams through server
+
+**Example with 3 Players, 2 Viewers**:
+```
+Player 1 ──1 stream──┐
+Player 2 ──1 stream──┼─ SERVER ─┬─ 3 streams─→ Viewer 1
+Player 3 ──1 stream──┘          └─ 3 streams─→ Viewer 2
+
+Server Load: 3 streams IN, 6 streams OUT
+Client Load: Each client = 1 connection, each viewer = 1 connection
+```
+
+**Scaling Characteristics**:
+- **Server Bandwidth**: Grows as P×V (Players × Viewers)
+- **Client Bandwidth**: Constant (1 upload stream per player)
+- **Viewer Bandwidth**: Grows linearly with players (receives P streams)
+- **CPU Load**: Concentrated on server for WebRTC processing
+
+#### P2P: Mesh Network Scaling
+**Connection Pattern**: Full mesh where every client connects to every other client
+
+**Example with 3 Players, 2 Viewers (5 total)**:
+```
+Client A ←──→ Client B ←──→ Viewer 1
+   ↑  ↘    ↗  ↓       ↗  ↓
+   |    ✕    |     ✕    |
+   ↓  ↗    ↘  ↑   ↗      ↓
+Client C ←──→ Viewer 2 ←──┘
+
+Total Connections: 5×4/2 = 10 direct WebRTC connections
+Each participant: 4 connections to maintain
+```
+
+**Scaling Characteristics**:
+- **Total Connections**: N×(N-1)/2 grows quadratically  
+- **Per-Client Load**: (N-1) connections per participant
+- **Bandwidth per Client**: Uploads to (V) viewers, receives from (P-1) other players
+- **CPU Load**: Distributed across all clients
+
+### Scaling Comparison: "Only the Server Grows"
+
+**Scenario**: 10 Players + 20 Viewers = 30 total participants
+
+| Architecture | Server Load | Client Load | Total Connections |
+|--------------|-------------|-------------|-------------------|
+| **Client-Server** | 200 streams (10 IN + 190 OUT) | 1 connection per client | 30 connections |
+| **P2P** | Signaling only | 29 connections per client | 435 connections |
+
+**Key Insight**: In client-server, **only the server** needs powerful hardware as participants increase. Clients maintain constant load (1 connection each), while in P2P every client's load grows linearly with total participants.
+
+**Real-World Scaling**:
+- **Client-Server**: Add more server CPU/bandwidth → supports more users
+- **P2P**: Each new user increases load on ALL existing users → eventual collapse
+
 ### Performance Characteristics
 
 | Metric | Client-Server | P2P |
@@ -227,20 +284,23 @@ Receive: Other Clients → WebRTC MediaStream → Video overlay in VR scene
 ### Use Cases
 
 #### Client-Server Ideal For:
-- **Large audiences** (15+ viewers)
-- **Broadcasting scenarios** (few creators, many viewers)
+- **Large audiences** (15+ viewers) - Only server scales, clients stay constant
+- **Broadcasting scenarios** (few creators, many viewers) - Perfect stream multiplication
 - **Controlled environments** with reliable server infrastructure
-- **Professional streaming** with quality guarantees
+- **Professional streaming** with quality guarantees and centralized control
 - **Moderated content** requiring central oversight
-- **Simplified client logic** (single server connection)
-- **Centralized bandwidth management**
+- **Simplified client logic** (single server connection per client)
+- **Predictable scaling** - just upgrade server hardware for more users
+- **Resource asymmetry** - powerful server, lightweight clients
 
 #### P2P Ideal For:
-- **Small groups** (2-10 participants)
-- **Interactive collaboration** where everyone participates
-- **Distributed scenarios** without central infrastructure
-- **Low-latency applications** requiring immediate feedback
+- **Small groups** (2-10 participants) - Before quadratic scaling becomes prohibitive
+- **Interactive collaboration** where everyone participates equally
+- **Distributed scenarios** without central infrastructure requirements
+- **Low-latency applications** requiring immediate feedback (direct connections)
 - **Cost-sensitive deployments** minimizing server resources
+- **Symmetric participants** - all clients have similar capabilities
+- **Edge computing** - computation distributed across participants
 
 ---
 
