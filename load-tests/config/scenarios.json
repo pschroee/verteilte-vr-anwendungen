@@ -7,7 +7,7 @@
         "duration": 20000,
         "clientCreationDelay": 0,
         "videoClientCreationDelay": 0,
-        "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
+        "metrics": ["bandwidth", "memory", "connections"]
     },
     {
         "name": "baseline_2_clients",
@@ -17,7 +17,7 @@
         "duration": 15000,
         "clientCreationDelay": 1000,
         "videoClientCreationDelay": 2000,
-        "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
+        "metrics": ["bandwidth", "memory", "connections"]
     },
     {
         "name": "small_scale_5_clients",
@@ -27,7 +27,7 @@
         "duration": 120000,
         "clientCreationDelay": 2000,
         "videoClientCreationDelay": 3000,
-        "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
+        "metrics": ["bandwidth", "memory", "connections"]
     },
     {
         "name": "medium_scale_10_clients",
@@ -37,7 +37,7 @@
         "duration": 180000,
         "clientCreationDelay": 3000,
         "videoClientCreationDelay": 4000,
-        "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
+        "metrics": ["bandwidth", "memory", "connections"]
     },
     {
         "name": "large_scale_15_clients",
@@ -47,7 +47,7 @@
         "duration": 300000,
         "clientCreationDelay": 4000,
         "videoClientCreationDelay": 5000,
-        "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
+        "metrics": ["bandwidth", "memory", "connections"]
     },
     {
         "name": "stress_test_20_clients",
@@ -57,7 +57,7 @@
         "duration": 300000,
         "clientCreationDelay": 5000,
         "videoClientCreationDelay": 6000,
-        "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
+        "metrics": ["bandwidth", "memory", "connections"]
     },
     {
         "name": "extreme_scale_30_clients",
@@ -67,6 +67,6 @@
         "duration": 300000,
         "clientCreationDelay": 6000,
         "videoClientCreationDelay": 8000,
-        "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
+        "metrics": ["bandwidth", "memory", "connections"]
     }
 ]
