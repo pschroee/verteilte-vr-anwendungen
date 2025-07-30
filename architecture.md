@@ -289,6 +289,52 @@ captureStream() → WebRTC MediaStream → Direct hardware encoding
 - Health check endpoints for system monitoring
 - Client-side performance metrics collection
 
+### Server Metrics Collection Challenge
+**Problem**: Need comprehensive server-side performance data to understand system behavior under load.
+
+**Solution**: Implemented RESTful metrics collection APIs in both servers:
+
+**P2P Server Metrics** (`/p2p-server/`):
+```typescript
+// Metrics tracked every second:
+interface MetricsData {
+    connectedPeers: number
+    totalConnections: number
+    signalMessages: number
+    bandwidth: { bytesIn: number, bytesOut: number }
+    serverUptime: number
+}
+
+// API endpoints:
+POST /metrics/start → { sessionId: "uuid" }
+POST /metrics/stop?sessionId=uuid → { complete metrics data }
+```
+
+**Client-Server Metrics** (`/server/`):
+```typescript
+// Enhanced metrics for video relay:
+interface MetricsData {
+    connectedPlayers: number
+    connectedViewers: number
+    activeStreams: number
+    videoFrames: number
+    webrtcConnections: number
+    bandwidth: { bytesIn: number, bytesOut: number, videoDataBytes: number }
+}
+```
+
+**Load Testing Integration**: The Python load testing framework (`/load-tests-python/`) automatically:
+1. Starts metrics collection when tests begin
+2. Collects real-time server performance data
+3. Aggregates client and server metrics for comprehensive analysis
+4. Provides statistical comparison between architectures
+
+**Benefits**:
+- Academic-quality performance research capability
+- Real-time server performance monitoring during load tests
+- Comprehensive bandwidth and resource utilization tracking
+- Statistical validation of architecture efficiency claims
+
 ---
 
 ## Future Improvements
