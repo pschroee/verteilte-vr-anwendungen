@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, useRef } from "react"
 import io from "socket.io-client"
 import type { Players } from "../types"
 
@@ -11,6 +11,13 @@ export default function ClientServerVideoPage() {
         timestamp: number;
         bitrate: number;
     }>>({})
+    const serverConnectionRef = useRef<RTCPeerConnection | null>(null)
+    const playersRef = useRef<Players>({})
+
+    // Keep playersRef in sync with players state
+    useEffect(() => {
+        playersRef.current = players
+    }, [players])
 
     useEffect(() => {
         const sock = io("http://localhost:3000")
@@ -111,18 +118,22 @@ export default function ClientServerVideoPage() {
             })
         })
 
-        // NEW: WebRTC connection directly to server (true client-server)
-        let serverConnection: RTCPeerConnection | null = null
-
         // NEW: Create WebRTC connection to server to receive video
         const createServerConnection = async () => {
+            // Check if connection already exists
+            if (serverConnectionRef.current) {
+                console.log('⚠️ Server connection already exists, skipping creation')
+                return
+            }
+            
             console.log('📺 Creating WebRTC connection to server as viewer...')
             
             const iceConfig = {
                 iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
             }
             
-            serverConnection = new RTCPeerConnection(iceConfig)
+            const serverConnection = new RTCPeerConnection(iceConfig)
+            serverConnectionRef.current = serverConnection
             
             // Handle incoming video streams from server
             serverConnection.ontrack = (event) => {
@@ -134,30 +145,34 @@ export default function ClientServerVideoPage() {
                 if (stream) {
                     console.log(`✅ Stream found:`, stream)
                     console.log(`🎬 Stream tracks:`, stream.getTracks())
+                    console.log(`🔍 Stream ID:`, stream.id)
                     
-                    // Use a generic key since server relays all streams
-                    const streamKey = `server-stream-${Date.now()}`
-                    setVideoStreams(prev => ({
-                        ...prev,
-                        [streamKey]: stream
-                    }))
-                    console.log(`✅ Video stream added from server with key: ${streamKey}`)
+                    // Use stream ID as the key to avoid duplicates
+                    const streamKey = stream.id || `stream-${Date.now()}`
                     
-                    // Also try to match with existing players
-                    setTimeout(() => {
-                        setPlayers(currentPlayers => {
-                            const playerIds = Object.keys(currentPlayers)
-                            if (playerIds.length > 0) {
-                                // Assign stream to first available player
-                                setVideoStreams(prev => ({
-                                    ...prev,
-                                    [playerIds[0]]: stream
-                                }))
-                                console.log(`🔄 Reassigned stream to player: ${currentPlayers[playerIds[0]]?.name}`)
-                            }
-                            return currentPlayers
-                        })
-                    }, 100)
+                    setVideoStreams(prev => {
+                        // Check if this stream already exists
+                        const existingKey = Object.keys(prev).find(key => prev[key].id === stream.id)
+                        if (existingKey) {
+                            console.log(`⚠️ Stream already exists with key: ${existingKey}, skipping`)
+                            return prev
+                        }
+                        
+                        // Try to find a player without a stream
+                        const currentPlayers = playersRef.current
+                        const playersArray = Object.keys(currentPlayers)
+                        const playerWithoutStream = playersArray.find(
+                            playerId => !Object.keys(prev).some(key => key === playerId)
+                        )
+                        
+                        const finalKey = playerWithoutStream || streamKey
+                        console.log(`✅ Video stream added with key: ${finalKey}`)
+                        
+                        return {
+                            ...prev,
+                            [finalKey]: stream
+                        }
+                    })
                 } else {
                     console.error(`❌ No stream in ontrack event`)
                 }
@@ -191,26 +206,26 @@ export default function ClientServerVideoPage() {
 
         // NEW: Handle WebRTC responses from server
         sock.on("webrtc-answer-from-server", async (data: { answer: RTCSessionDescriptionInit }) => {
-            if (serverConnection) {
-                await serverConnection.setRemoteDescription(new RTCSessionDescription(data.answer))
+            if (serverConnectionRef.current) {
+                await serverConnectionRef.current.setRemoteDescription(new RTCSessionDescription(data.answer))
                 console.log(`📨 Received WebRTC answer from server`)
             }
         })
 
         sock.on("webrtc-ice-candidate-from-server", (data: { candidate: RTCIceCandidateInit }) => {
-            if (serverConnection) {
-                serverConnection.addIceCandidate(new RTCIceCandidate(data.candidate))
+            if (serverConnectionRef.current) {
+                serverConnectionRef.current.addIceCandidate(new RTCIceCandidate(data.candidate))
                 console.log(`🧊 Added ICE candidate from server`)
             }
         })
 
         // NEW: Handle renegotiation when server adds new tracks
         sock.on("webrtc-renegotiation-needed", async (data: { offer: RTCSessionDescriptionInit }) => {
-            if (serverConnection) {
+            if (serverConnectionRef.current) {
                 console.log(`🔄 Received renegotiation offer from server`)
-                await serverConnection.setRemoteDescription(new RTCSessionDescription(data.offer))
-                const answer = await serverConnection.createAnswer()
-                await serverConnection.setLocalDescription(answer)
+                await serverConnectionRef.current.setRemoteDescription(new RTCSessionDescription(data.offer))
+                const answer = await serverConnectionRef.current.createAnswer()
+                await serverConnectionRef.current.setLocalDescription(answer)
                 
                 sock.emit('webrtc-renegotiation-answer', {
                     answer: answer
@@ -350,10 +365,10 @@ export default function ClientServerVideoPage() {
             setConnectionStatus(`Disconnected: ${reason}`)
             
             // Clean up server WebRTC connection
-            if (serverConnection) {
-                serverConnection.close()
+            if (serverConnectionRef.current) {
+                serverConnectionRef.current.close()
                 console.log(`🚫 Closed WebRTC connection to server`)
-                serverConnection = null
+                serverConnectionRef.current = null
             }
         })
 
@@ -372,10 +387,10 @@ export default function ClientServerVideoPage() {
             console.log("🧹 Cleaning up ClientServerVideoPage...")
             
             // Clean up server WebRTC connection
-            if (serverConnection) {
-                serverConnection.close()
+            if (serverConnectionRef.current) {
+                serverConnectionRef.current.close()
                 console.log(`🚫 Cleaned up WebRTC connection to server`)
-                serverConnection = null
+                serverConnectionRef.current = null
             }
             
             sock.disconnect()
