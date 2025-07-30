@@ -150,27 +150,15 @@ export default function ClientServerVideoPage() {
                     // Use stream ID as the key to avoid duplicates
                     const streamKey = stream.id || `stream-${Date.now()}`
                     
+                    // Simple approach: just add the stream with a unique key
+                    const uniqueKey = `stream-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+                    
                     setVideoStreams(prev => {
-                        // Check if this stream already exists
-                        const existingKey = Object.keys(prev).find(key => prev[key].id === stream.id)
-                        if (existingKey) {
-                            console.log(`⚠️ Stream already exists with key: ${existingKey}, skipping`)
-                            return prev
-                        }
-                        
-                        // Try to find a player without a stream
-                        const currentPlayers = playersRef.current
-                        const playersArray = Object.keys(currentPlayers)
-                        const playerWithoutStream = playersArray.find(
-                            playerId => !Object.keys(prev).some(key => key === playerId)
-                        )
-                        
-                        const finalKey = playerWithoutStream || streamKey
-                        console.log(`✅ Video stream added with key: ${finalKey}`)
-                        
+                        console.log(`✅ Adding video stream with key: ${uniqueKey}`)
+                        console.log(`📊 Total streams after add: ${Object.keys(prev).length + 1}`)
                         return {
                             ...prev,
-                            [finalKey]: stream
+                            [uniqueKey]: stream
                         }
                     })
                 } else {
@@ -476,11 +464,13 @@ export default function ClientServerVideoPage() {
                     </p>
                 ) : (
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '15px' }}>
-                        {Object.entries(videoStreams).map(([playerId, stream]) => {
-                            const player = Object.values(players).find(p => p.id === playerId)
+                        {Object.entries(videoStreams).map(([streamKey, stream], index) => {
+                            // Map streams to players by index
+                            const playersList = Object.values(players)
+                            const player = playersList[index] || playersList[0]
                             return (
                                 <div 
-                                    key={playerId}
+                                    key={streamKey}
                                     style={{
                                         padding: '15px',
                                         backgroundColor: '#fff',
@@ -490,7 +480,7 @@ export default function ClientServerVideoPage() {
                                     }}
                                 >
                                     <h4 style={{ margin: '0 0 10px 0', color: '#333' }}>
-                                        {player?.name || `Player ${playerId.substring(0, 8)}`}
+                                        {player?.name || `Player ${streamKey.substring(0, 8)}`}
                                     </h4>
                                     <video
                                         autoPlay
@@ -513,7 +503,7 @@ export default function ClientServerVideoPage() {
                                         }}
                                     />
                                     <p style={{ margin: '5px 0 0 0', fontSize: '0.8em', color: '#666' }}>
-                                        Player ID: {playerId.substring(0, 8)}...
+                                        Stream Key: {streamKey.substring(0, 8)}...
                                     </p>
                                 </div>
                             )
