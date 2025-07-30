@@ -4,9 +4,8 @@ This document contains technical information about the VR video streaming projec
 
 ## Project Overview
 
-This project implements and compares two VR video streaming architectures:
+This project implements a P2P VR video streaming architecture:
 - **P2P Architecture**: Direct WebRTC connections between clients
-- **Client-Server Architecture**: Centralized video relay through server
 
 ## Architecture Components
 
@@ -16,9 +15,7 @@ This project implements and compares two VR video streaming architectures:
 - **Socket.IO client** for real-time communication
 - **Pages**:
   - `/p2p-client` - P2P VR player interface
-  - `/p2p-video` - P2P video viewer interface  
-  - `/clientserver-client` - Client-server VR player interface
-  - `/clientserver-video` - Client-server video viewer interface
+  - `/p2p-video` - P2P video viewer interface
 - **Real-time video capture**: WebGL canvas → ImageCapture API → 30 FPS transmission
 
 ### 2. P2P Signaling Server (`/p2p-server/`)
@@ -27,14 +24,7 @@ This project implements and compares two VR video streaming architectures:
 - **Purpose**: WebRTC signaling only (not video relay)
 - **Connections**: N×(N-1)/2 direct client connections
 
-### 3. Client-Server Backend (`/server/`)
-- **Node.js + TypeScript + Socket.IO**
-- **Port**: 3000
-- **Purpose**: Video frame relay and player management
-- **Connections**: Linear N connections
-- **Features**: Player/viewer separation, bandwidth tracking
-
-### 4. Load Testing Framework (`/load-tests/`)
+### 3. Load Testing Framework (`/load-tests/`)
 - **Academic-quality performance comparison framework**
 - **Puppeteer-based automated testing**
 - **Statistical analysis with publication-ready reports**
@@ -46,7 +36,7 @@ This project implements and compares two VR video streaming architectures:
 #### WebGL Frame Capture (SOLVED ISSUE)
 - **Problem**: Standard `canvas.drawImage()` doesn't capture live WebGL content
 - **Solution**: Use `ImageCapture API` on video track from `canvas.captureStream()`
-- **Code Location**: `ClientServerClientPage.tsx:96-177`
+- **Code Location**: P2P implementation in `P2PClientPage.tsx`
 - **Key Code**:
 ```typescript
 const videoTrack = canvasStreamRef.current.getVideoTracks()[0]
@@ -57,19 +47,11 @@ imageCapture.grabFrame().then((imageBitmap: ImageBitmap) => {
 ```
 
 #### Frame Processing Pipeline
-- **Client-Server**: Canvas → ImageCapture → JPEG → WebSocket → Canvas display
 - **P2P**: Canvas → MediaStream → WebRTC → Direct video display
 - **Frame Rate**: 30 FPS for both architectures
 - **Resolution**: 640×480 with 80% JPEG quality
 
 ### Server Architecture Details
-
-#### Client-Server (`/server/index.ts`)
-- **Player Registration**: `registerAsPlayer` event
-- **Viewer Registration**: `registerAsViewer` event  
-- **Video Stream Management**: `videoStreamStart/Stop` events
-- **Frame Relay**: `videoStreamData` event broadcasts to all viewers
-- **Key Feature**: New viewers get notified of existing active streams
 
 #### P2P Server (`/p2p-server/index.ts`)
 - **Signaling Only**: WebRTC offer/answer/ICE candidate relay
@@ -79,18 +61,17 @@ imageCapture.grabFrame().then((imageBitmap: ImageBitmap) => {
 ## Load Testing Framework
 
 ### Purpose
-Generate academic-quality performance data comparing P2P vs Client-Server architectures across different scales (2-30 clients).
+Generate academic-quality performance data for P2P architecture across different scales (2-30 clients).
 
 ### Components
 - **Puppeteer Client Spawner**: Automated browser simulation
 - **Metrics Collector**: Real-time performance monitoring
-- **P2P/Client-Server Test Runners**: Architecture-specific testing
+- **P2P Test Runner**: P2P architecture testing
 - **Academic Report Generator**: Statistical analysis with LaTeX/CSV/HTML output
 
 ### Usage
 ```bash
-# Start all servers first
-cd server && npm run dev          # Port 3000
+# Start servers first
 cd p2p-server && npm run dev      # Port 3001  
 cd client && npm run dev          # Port 5173
 
@@ -126,9 +107,6 @@ npm run lint     # Code linting
 
 ### Backend Development
 ```bash
-cd server
-npm run dev      # Client-server (port 3000)
-
 cd p2p-server  
 npm run dev      # P2P signaling (port 3001)
 ```
@@ -165,18 +143,12 @@ npm run report             # Generate reports from existing data
 - **Cons**: Quadratic connection scaling, high client bandwidth, complex connection management
 - **Best For**: Small groups (2-10 clients)
 
-### Client-Server Architecture  
-- **Pros**: Linear scaling, predictable performance, centralized control
-- **Cons**: Server processing overhead, single point of failure
-- **Best For**: Large groups (15+ clients)
-
 ## Future Development Areas
 
 ### 1. Optimization Opportunities
 - Adaptive bitrate based on network conditions
 - WebCodecs API for hardware acceleration
 - Advanced compression algorithms
-- Server-side video processing
 
 ### 2. Feature Extensions
 - Multi-room support
@@ -186,7 +158,6 @@ npm run report             # Generate reports from existing data
 
 ### 3. Research Applications
 - Network topology optimization
-- Hybrid P2P/Client-Server architectures
 - Machine learning for adaptive streaming
 - Cross-platform compatibility studies
 
@@ -194,9 +165,8 @@ npm run report             # Generate reports from existing data
 
 ### Manual Testing Checklist
 1. **P2P Flow**: Start 2+ clients → Navigate to `/p2p-client` → Check `/p2p-video` shows streams
-2. **Client-Server Flow**: Start clients → Navigate to `/clientserver-client` → Check `/clientserver-video`
-3. **Performance**: Monitor bandwidth metrics, frame rates, connection stability
-4. **Edge Cases**: Tab switching, network interruptions, server restarts
+2. **Performance**: Monitor bandwidth metrics, frame rates, connection stability
+3. **Edge Cases**: Tab switching, network interruptions, server restarts
 
 ### Automated Testing
 - Load testing framework provides comprehensive automated testing
@@ -208,12 +178,11 @@ npm run report             # Generate reports from existing data
 ### Development Environment
 - **Node.js**: v18+ recommended
 - **Browser**: Chrome/Edge for full ImageCapture API support
-- **Ports**: 3000 (client-server), 3001 (P2P), 5173 (frontend)
+- **Ports**: 3001 (P2P), 5173 (frontend)
 
 ### Production Considerations
 - SSL certificates required for WebRTC in production
 - STUN/TURN servers needed for P2P NAT traversal
-- Load balancing for client-server architecture
 - Security: Input validation, rate limiting, CORS policies
 
 ## Documentation Files
@@ -224,4 +193,4 @@ npm run report             # Generate reports from existing data
 
 ---
 
-**Note**: This project demonstrates both P2P and Client-Server approaches for VR video streaming with academic-quality performance analysis. The load testing framework generates publication-ready research data.
+**Note**: This project demonstrates P2P approach for VR video streaming with academic-quality performance analysis. The load testing framework generates publication-ready research data.
