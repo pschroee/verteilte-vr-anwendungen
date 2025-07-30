@@ -38,6 +38,7 @@ class BrowserManager:
         self.contexts: Dict[str, BrowserContext] = {}
         self.pages: Dict[str, Page] = {}
         self.metrics_callbacks: List[Callable[[ClientMetrics], None]] = []
+        self.is_shutting_down: bool = False
 
     async def start(self):
         """Initialize Playwright"""
@@ -50,6 +51,12 @@ class BrowserManager:
     async def stop(self):
         """Clean up browser resources"""
         logger.info("🛑 Stopping browser manager")
+        
+        # Set shutdown flag to stop metrics collection
+        self.is_shutting_down = True
+        
+        # Give metrics collection tasks a moment to stop cleanly
+        await asyncio.sleep(0.5)
 
         # Close all pages and contexts
         for page in self.pages.values():
@@ -284,7 +291,7 @@ class BrowserManager:
             return
 
         try:
-            while client_id in self.pages:
+            while client_id in self.pages and not self.is_shutting_down:
                 try:
                     # Collect metrics from page
                     metrics = await self._extract_page_metrics(
@@ -296,13 +303,17 @@ class BrowserManager:
                     await asyncio.sleep(1)  # Collect every second
 
                 except Exception as e:
-                    logger.warning(f"Error collecting metrics for {client_id}: {e}")
+                    if not self.is_shutting_down:
+                        logger.warning(f"Error collecting metrics for {client_id}: {e}")
                     await asyncio.sleep(5)  # Wait longer on error
 
         except asyncio.CancelledError:
             logger.info(f"📈 Metrics collection stopped for {client_id}")
         except Exception as e:
-            logger.error(f"Metrics collection error for {client_id}: {e}")
+            if not self.is_shutting_down:
+                logger.error(f"Metrics collection error for {client_id}: {e}")
+        
+        logger.info(f"📈 Metrics collection stopped for {client_id}")
 
     async def _extract_page_metrics(
         self,
@@ -414,7 +425,8 @@ class BrowserManager:
             return metrics
 
         except Exception as e:
-            logger.warning(f"Error extracting metrics from {client_id}: {e}")
+            if not self.is_shutting_down:
+                logger.warning(f"Error extracting metrics from {client_id}: {e}")
             # Return fallback metrics
             return ClientMetrics(
                 client_id=client_id,
