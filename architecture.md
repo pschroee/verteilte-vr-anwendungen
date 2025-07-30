@@ -73,9 +73,11 @@ A-Frame Scene → WebGL Canvas → captureStream() → WebRTC MediaStream → Se
 
 **Key Features**:
 - Receives WebRTC MediaStreams from server only
-- Native HTML5 `<video>` element display
+- Native HTML5 `<video>` element display with player identification
+- Stream metadata tracking (maps stream IDs to player names)
 - Real-time bandwidth monitoring
 - Player list management and stream availability tracking
+- Multiple simultaneous video streams from different players
 
 **Reception Pipeline**:
 ```
@@ -256,20 +258,53 @@ const videoTrack = stream.getVideoTracks()[0] // Extract video track
 
 **Impact**: Enables native hardware-accelerated video encoding of VR content.
 
-### Client-Server Video Relay Challenge
-**Problem**: Original implementation used ImageCapture API with manual JPEG encoding, causing 100% CPU usage.
+### Client-Server WebRTC Star Topology Challenge
+**Problem**: Transform client-server architecture from Socket.IO video relay to true WebRTC star topology where all video flows through server WebRTC connections.
 
-**Before** (Heavy):
+**Before** (Socket.IO Based):
 ```typescript
-ImageCapture.grabFrame() → Canvas drawImage() → toBlob('jpeg') → ArrayBuffer → Socket.IO
+Client → ImageCapture/Socket.IO → Server → Socket.IO → Viewer
 ```
 
-**After** (Optimized):
+**After** (WebRTC Star):
 ```typescript
-captureStream() → WebRTC MediaStream → Direct hardware encoding
+Client ──WebRTC MediaStream──→ Server ──WebRTC MediaStream──→ Viewer
 ```
 
-**Impact**: ~90% CPU reduction and ~80% memory improvement.
+**Implementation**:
+- Server-side WebRTC using @koush/wrtc package
+- Each client has exactly one WebRTC connection to server
+- Server relays video streams between players and viewers
+- Stream metadata system for player identification
+- Zero direct client-to-viewer connections
+
+**Impact**: Hardware-accelerated video encoding, true star topology scaling, multiple simultaneous streams with player identification.
+
+### Multiple Stream Display Challenge
+**Problem**: Viewers need to display multiple player video streams simultaneously with proper player identification.
+
+**Solution**:
+```typescript
+// Server emits stream metadata for each video stream
+server.emit("streamMetadata", {
+    streamId: stream.id,
+    playerId: clientId, 
+    playerName: client.name
+})
+
+// Viewer maps streams to players and displays with names
+const [streamToPlayer, setStreamToPlayer] = useState<Record<string, string>>({})
+// Display: {playerName} above each video stream
+```
+
+**Key Features**:
+- Each player's video stream maintains separate identity through WebRTC
+- Server tracks and distributes stream-to-player mappings
+- Viewers receive metadata for real-time player identification
+- Supports dynamic player name changes
+- Multiple simultaneous video streams with clear attribution
+
+**Impact**: Clear identification of video sources, professional multi-stream viewing experience.
 
 ### P2P Connection Management Challenge
 **Problem**: Managing N×(N-1)/2 connections in mesh network with proper cleanup.

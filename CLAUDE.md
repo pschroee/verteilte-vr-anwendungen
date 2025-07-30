@@ -44,22 +44,21 @@ This project implements a P2P VR video streaming architecture:
 
 #### WebGL Frame Capture (SOLVED ISSUE)
 - **Problem**: Standard `canvas.drawImage()` doesn't capture live WebGL content
-- **Solution**: Use `ImageCapture API` on video track from `canvas.captureStream()`
-- **Code Location**: P2P implementation in `P2PClientPage.tsx`
+- **Solution**: Use `HTMLCanvasElement.captureStream(30)` for hardware-accelerated video streaming
+- **Code Location**: Both P2P and Client-Server implementations
 - **Key Code**:
 ```typescript
-const videoTrack = canvasStreamRef.current.getVideoTracks()[0]
-const imageCapture = new (window as any).ImageCapture(videoTrack)
-imageCapture.grabFrame().then((imageBitmap: ImageBitmap) => {
-  // Convert to JPEG and transmit
-})
+// Modern approach used in both architectures
+const stream = canvas.captureStream(30) // Native WebGL content capture
+const tracks = stream.getTracks()
+// Use MediaStream directly with WebRTC
 ```
 
 #### Frame Processing Pipeline
-- **P2P**: Canvas → MediaStream → WebRTC → Direct video display
-- **Client-Server**: Canvas → MediaStream → WebRTC → Server → WebRTC → Canvas display
-- **Frame Rate**: 30 FPS for P2P, 50ms position updates for both architectures
-- **Resolution**: Both architectures use MediaStream, ClientServer relays via server WebRTC
+- **P2P**: Canvas → captureStream() → WebRTC MediaStream → Direct peer connections
+- **Client-Server**: Canvas → captureStream() → WebRTC MediaStream → Server WebRTC Relay → Viewers
+- **Frame Rate**: 30 FPS canvas capture for both architectures
+- **Resolution**: Hardware-accelerated video encoding via browser's native WebRTC stack
 
 ### Server Architecture Details
 
