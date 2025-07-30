@@ -30,6 +30,8 @@ export default function P2PVideoPage() {
     const dataChannelsRef = useRef<Record<string, RTCDataChannel>>({})
     // Queue for ICE candidates that arrive before remote description is set
     const iceCandidateQueues = useRef<Record<string, RTCIceCandidateInit[]>>({})
+    // Track which peers have sent us player data to avoid duplicates
+    const playerSourcesRef = useRef<Record<string, string>>({})
 
     // Helper function to process queued ICE candidates
     const processQueuedIceCandidates = async (remoteId: string) => {
@@ -157,8 +159,41 @@ export default function P2PVideoPage() {
 
                 pc.onconnectionstatechange = () => {
                     console.log(`🔌 Connection state with ${remoteId}: ${pc.connectionState}`)
-                    if (pc.connectionState === 'failed') {
-                        setConnectionStatus('Connection failed')
+                    if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+                        console.log(`💥 Connection ${pc.connectionState} with ${remoteId}, cleaning up...`)
+                        
+                        // Clean up failed/disconnected connection
+                        setConnectedPeers(prev => {
+                            const newPeers = prev.filter(id => id !== remoteId)
+                            setConnectionStatus(newPeers.length > 0 ? `Connected to ${newPeers.length} peer(s)` : "Disconnected")
+                            return newPeers
+                        })
+                        
+                        // Remove video stream
+                        setVideoStreams(prev => {
+                            const newStreams = { ...prev }
+                            delete newStreams[remoteId]
+                            return newStreams
+                        })
+                        
+                        // Remove players from this peer
+                        setPlayers(prev => {
+                            const newPlayers = { ...prev }
+                            // Remove players that might have come from this peer
+                            // Since we can't easily track which players came from which peer,
+                            // we'll rely on peer-left events and timeout cleanup
+                            return newPlayers
+                        })
+                        
+                        // Clean up connection resources
+                        if (peersRef.current[remoteId]) {
+                            peersRef.current[remoteId].close()
+                            delete peersRef.current[remoteId]
+                        }
+                        if (dataChannelsRef.current[remoteId]) {
+                            delete dataChannelsRef.current[remoteId]
+                        }
+                        delete iceCandidateQueues.current[remoteId]
                     }
                 }
 
@@ -183,13 +218,44 @@ export default function P2PVideoPage() {
                 
                 switch (message.type) {
                     case "fullState":
-                        setPlayers(message.players)
+                        console.log("🔄 Received fullState from peer:", fromPeer, "with players:", Object.keys(message.players))
+                        // Replace all players from this peer, but keep players from other peers
+                        setPlayers(prev => {
+                            const newPlayers = { ...prev }
+                            
+                            // Remove players that came from this peer previously
+                            Object.keys(playerSourcesRef.current).forEach(playerId => {
+                                if (playerSourcesRef.current[playerId] === fromPeer) {
+                                    delete newPlayers[playerId]
+                                    delete playerSourcesRef.current[playerId]
+                                }
+                            })
+                            
+                            // Add new players from this peer
+                            Object.values(message.players).forEach(player => {
+                                newPlayers[player.id] = player
+                                playerSourcesRef.current[player.id] = fromPeer
+                            })
+                            
+                            return newPlayers
+                        })
                         break
                     case "newPlayer":
-                        setPlayers(prev => ({
-                            ...prev,
-                            [message.player.id]: message.player
-                        }))
+                        console.log("👤 New player:", message.player.name, "from peer:", fromPeer)
+                        setPlayers(prev => {
+                            // Check if this player already exists from a different peer
+                            const existingSource = playerSourcesRef.current[message.player.id]
+                            if (existingSource && existingSource !== fromPeer) {
+                                console.log(`⚠️ Player ${message.player.id} already exists from peer ${existingSource}, ignoring duplicate from ${fromPeer}`)
+                                return prev
+                            }
+                            
+                            playerSourcesRef.current[message.player.id] = fromPeer
+                            return {
+                                ...prev,
+                                [message.player.id]: message.player
+                            }
+                        })
                         break
                     case "playerMoved":
                         setPlayers(prev => ({
@@ -210,9 +276,11 @@ export default function P2PVideoPage() {
                         }))
                         break
                     case "playerDisconnected":
+                        console.log("👋 Player disconnected:", message.id, "from peer:", fromPeer)
                         setPlayers(prev => {
                             const newPlayers = { ...prev }
                             delete newPlayers[message.id]
+                            delete playerSourcesRef.current[message.id]
                             return newPlayers
                         })
                         break
@@ -393,11 +461,25 @@ export default function P2PVideoPage() {
                     setConnectionStatus(newPeers.length > 0 ? `Connected to ${newPeers.length} peer(s)` : "Disconnected")
                     return newPeers
                 })
+                
                 // Remove video stream
                 setVideoStreams(prev => {
                     const newStreams = { ...prev }
                     delete newStreams[peerId]
                     return newStreams
+                })
+                
+                // Remove players that came from this peer
+                setPlayers(prev => {
+                    const newPlayers = { ...prev }
+                    Object.keys(playerSourcesRef.current).forEach(playerId => {
+                        if (playerSourcesRef.current[playerId] === peerId) {
+                            console.log(`🧹 Removing player ${playerId} from disconnected peer ${peerId}`)
+                            delete newPlayers[playerId]
+                            delete playerSourcesRef.current[playerId]
+                        }
+                    })
+                    return newPlayers
                 })
             })
         }

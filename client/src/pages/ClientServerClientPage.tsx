@@ -34,8 +34,6 @@ export default function ClientServerClientPage() {
     const dataChannelsRef = useRef<Record<string, RTCDataChannel>>({})
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const socketRef = useRef<any>(null)
-    // Queue for ICE candidates that arrive before remote description is set
-    const iceCandidateQueues = useRef<Record<string, RTCIceCandidateInit[]>>({})
 
     // ──────────────────────────────────────────────────────────────────────────
     // 1) ICE-Konfiguration
