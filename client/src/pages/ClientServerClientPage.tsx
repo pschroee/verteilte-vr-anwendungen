@@ -274,13 +274,13 @@ export default function ClientServerClientPage() {
             isRegisteredRef.current = true
             setConnectionStatus("Registered as player")
             
-            // Create local player state
+            // Create local player state with default position (like P2P does)
             setPlayers(prev => ({
                 ...prev,
                 [data.playerId]: {
                     id: data.playerId,
                     name: data.name,
-                    position: { x: 0, y: 1.6, z: 0 }
+                    position: { x: 0, y: 0, z: 0 } // Default like P2P, real position comes from position update loop
                 }
             }))
             
@@ -515,11 +515,11 @@ export default function ClientServerClientPage() {
         return cleanup
     }, [initializeCanvasStream]) // Only depend on initializeCanvasStream
 
-    // Start position updates when player is registered
+    // Start position updates when player is registered (like P2P - every 50ms)
     useEffect(() => {
         if (myId && !intervalRef.current) {
             console.log("🎯 Starting position update interval")
-            intervalRef.current = setInterval(updatePlayerPosition, 100)
+            intervalRef.current = setInterval(updatePlayerPosition, 50) // Match P2P frequency
         }
     }, [myId, updatePlayerPosition])
 

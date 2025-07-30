@@ -35,6 +35,7 @@ interface ClientInfo {
     socket: Socket
     name?: string
     hasVideoStream?: boolean
+    position?: { x: number; y: number; z: number }
 }
 
 let totalConnections = 0
@@ -182,20 +183,20 @@ io.on("connection", (socket: Socket) => {
             .map(p => ({
                 id: p.id,
                 name: p.name,
-                position: { x: 0, y: 1.6, z: 0 } // Default position
+                position: p.position || { x: 0, y: 0, z: 0 } // Use stored position or default like P2P
             }))
         
         if (otherPlayers.length > 0) {
             socket.emit("otherPlayers", otherPlayers)
         }
         
-        // Tell existing players about the new player
+        // Tell existing players about the new player with default position (like P2P)
         players.forEach(existingPlayer => {
             if (existingPlayer.id !== clientId) {
                 existingPlayer.socket.emit("newPlayer", {
                     id: clientId,
                     name: clientInfo.name,
-                    position: { x: 0, y: 1.6, z: 0 }
+                    position: { x: 0, y: 0, z: 0 } // Default like P2P
                 })
             }
         })
@@ -313,6 +314,11 @@ io.on("connection", (socket: Socket) => {
             if (data.name && data.name !== player.name) {
                 player.name = data.name
                 console.log(`📝 Player ${clientId} changed name to: ${data.name}`)
+            }
+            
+            // Update stored position (like P2P does)
+            if (data.position) {
+                player.position = data.position
             }
             
             // Broadcast state update to all viewers
