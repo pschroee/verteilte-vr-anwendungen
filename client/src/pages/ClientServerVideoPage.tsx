@@ -111,17 +111,107 @@ export default function ClientServerVideoPage() {
             })
         })
 
-        // Handle WebRTC stream availability notifications
-        const playerConnections = new Map<string, RTCPeerConnection>()
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ;(window as any).playerConnections = playerConnections
+        // NEW: WebRTC connection directly to server (true client-server)
+        let serverConnection: RTCPeerConnection | null = null
 
-        sock.on("webrtc-stream-available", (data: { playerId: string; playerName: string }) => {
-            console.log("📺 WebRTC stream available from:", data.playerName, data.playerId.substring(0, 8))
-            // Connection will be established when we receive the offer
+        // NEW: Create WebRTC connection to server to receive video
+        const createServerConnection = async () => {
+            console.log('📺 Creating WebRTC connection to server as viewer...')
+            
+            const iceConfig = {
+                iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+            }
+            
+            serverConnection = new RTCPeerConnection(iceConfig)
+            
+            // Handle incoming video streams from server
+            serverConnection.ontrack = (event) => {
+                console.log(`📺 Received video stream from server!`, event)
+                console.log(`📊 Event streams:`, event.streams)
+                console.log(`📊 Event track:`, event.track)
+                
+                const [stream] = event.streams
+                if (stream) {
+                    console.log(`✅ Stream found:`, stream)
+                    console.log(`🎬 Stream tracks:`, stream.getTracks())
+                    
+                    // Use a generic key since server relays all streams
+                    const streamKey = `server-stream-${Date.now()}`
+                    setVideoStreams(prev => ({
+                        ...prev,
+                        [streamKey]: stream
+                    }))
+                    console.log(`✅ Video stream added from server with key: ${streamKey}`)
+                    
+                    // Also try to match with existing players
+                    setTimeout(() => {
+                        setPlayers(currentPlayers => {
+                            const playerIds = Object.keys(currentPlayers)
+                            if (playerIds.length > 0) {
+                                // Assign stream to first available player
+                                setVideoStreams(prev => ({
+                                    ...prev,
+                                    [playerIds[0]]: stream
+                                }))
+                                console.log(`🔄 Reassigned stream to player: ${currentPlayers[playerIds[0]]?.name}`)
+                            }
+                            return currentPlayers
+                        })
+                    }, 100)
+                } else {
+                    console.error(`❌ No stream in ontrack event`)
+                }
+            }
+            
+            // Handle ICE candidates
+            serverConnection.onicecandidate = (event) => {
+                if (event.candidate) {
+                    sock.emit('webrtc-ice-candidate-to-server', {
+                        candidate: event.candidate
+                    })
+                }
+            }
+
+            // Handle connection state changes
+            serverConnection.onconnectionstatechange = () => {
+                console.log(`🔌 WebRTC connection to server: ${serverConnection?.connectionState}`)
+            }
+            
+            // Create offer for server
+            const offer = await serverConnection.createOffer()
+            await serverConnection.setLocalDescription(offer)
+            
+            console.log(`📤 Sending WebRTC offer to server as viewer`)
+            sock.emit('webrtc-offer-to-server', {
+                offer: offer,
+                role: 'viewer'
+            })
+            console.log(`✅ WebRTC offer sent to server as viewer`)
+        }
+
+        // NEW: Handle WebRTC responses from server
+        sock.on("webrtc-answer-from-server", async (data: { answer: RTCSessionDescriptionInit }) => {
+            if (serverConnection) {
+                await serverConnection.setRemoteDescription(new RTCSessionDescription(data.answer))
+                console.log(`📨 Received WebRTC answer from server`)
+            }
         })
 
-        // Handle WebRTC offers from players
+        sock.on("webrtc-ice-candidate-from-server", (data: { candidate: RTCIceCandidateInit }) => {
+            if (serverConnection) {
+                serverConnection.addIceCandidate(new RTCIceCandidate(data.candidate))
+                console.log(`🧊 Added ICE candidate from server`)
+            }
+        })
+
+        // Create server connection when viewer registers
+        setTimeout(() => {
+            createServerConnection().catch(console.error)
+        }, 2000) // Give time for registration
+
+        // LEGACY: Handle WebRTC offers from players (keeping for compatibility)
+        const playerConnections = new Map<string, RTCPeerConnection>()
+        
         sock.on("webrtc-offer", async (data: { playerId: string; playerName: string; offer: RTCSessionDescriptionInit }) => {
             console.log(`🤝 Received WebRTC offer from player: ${data.playerName}`)
             
@@ -244,12 +334,12 @@ export default function ClientServerVideoPage() {
             console.log("❌ Disconnected from client-server, reason:", reason)
             setConnectionStatus(`Disconnected: ${reason}`)
             
-            // Clean up all WebRTC connections
-            playerConnections.forEach((pc, playerId) => {
-                pc.close()
-                console.log(`🚫 Closed WebRTC connection to player: ${playerId.substring(0, 8)}`)
-            })
-            playerConnections.clear()
+            // Clean up server WebRTC connection
+            if (serverConnection) {
+                serverConnection.close()
+                console.log(`🚫 Closed WebRTC connection to server`)
+                serverConnection = null
+            }
         })
 
         sock.on("connect_error", (error: Error) => {
@@ -266,14 +356,12 @@ export default function ClientServerVideoPage() {
         return () => {
             console.log("🧹 Cleaning up ClientServerVideoPage...")
             
-            // Clean up all WebRTC connections
-            playerConnections.forEach((pc, playerId) => {
-                pc.close()
-                console.log(`🚫 Cleaned up WebRTC connection to player: ${playerId.substring(0, 8)}`)
-            })
-            playerConnections.clear()
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            ;(window as any).playerConnections = null
+            // Clean up server WebRTC connection
+            if (serverConnection) {
+                serverConnection.close()
+                console.log(`🚫 Cleaned up WebRTC connection to server`)
+                serverConnection = null
+            }
             
             sock.disconnect()
             setConnectionStatus("Disconnected")

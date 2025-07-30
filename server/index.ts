@@ -1,6 +1,7 @@
 import { createServer } from "http"
 import { Server } from "socket.io"
 import { randomUUID } from "crypto"
+import { RTCPeerConnection, RTCSessionDescription, RTCIceCandidate, MediaStream } from "@roamhq/wrtc"
 
 interface PlayerState {
     id: string
@@ -39,6 +40,11 @@ const players: Record<string, PlayerState> = {}
 const viewers: Set<string> = new Set()
 const activeStreams: Set<string> = new Set()
 
+// WebRTC connections - Server acts as relay
+const playerWebRTCConnections = new Map<string, RTCPeerConnection>() // playerId -> server connection
+const viewerWebRTCConnections = new Map<string, RTCPeerConnection>() // viewerId -> server connection
+const serverMediaStreams = new Map<string, MediaStream>() // playerId -> received stream
+
 let totalConnections = 0
 let totalDisconnections = 0
 let videoFrames = 0
@@ -54,6 +60,33 @@ const activeSessions = new Map<string, MetricsSession>()
 // WebRTC video bandwidth estimation (typical VR streaming: ~2 Mbps)
 const WEBRTC_VIDEO_BYTES_PER_SECOND = (2 * 1000000) / 8 // 2 Mbps in bytes/second
 const activeWebrtcStreams = new Map<string, number>() // playerId -> start timestamp
+
+// Helper function to relay stream to all viewers
+function relayStreamToViewers(playerId: string, stream: MediaStream) {
+    console.log(`📡 Relaying stream from player ${playerId} to ${viewerWebRTCConnections.size} viewers`)
+    console.log(`📋 Available viewers: ${Array.from(viewerWebRTCConnections.keys()).join(', ')}`)
+    
+    if (viewerWebRTCConnections.size === 0) {
+        console.log(`⚠️ No viewers connected to relay stream to`)
+        return
+    }
+    
+    viewerWebRTCConnections.forEach((viewerPc, viewerId) => {
+        try {
+            const tracks = stream.getTracks()
+            console.log(`🎬 Stream has ${tracks.length} tracks:`, tracks.map(t => `${t.kind}(${t.readyState})`))
+            
+            tracks.forEach(track => {
+                const sender = viewerPc.addTrack(track, stream)
+                console.log(`📤 Added ${track.kind} track to viewer ${viewerId}, sender:`, sender.track?.kind)
+            })
+            console.log(`✅ Added stream from ${players[playerId]?.name || playerId} to viewer ${viewerId}`)
+            console.log(`🔍 Viewer connection state: ${viewerPc.connectionState}`)
+        } catch (error) {
+            console.error(`❌ Error adding stream to viewer ${viewerId}:`, error)
+        }
+    })
+}
 
 const httpServer = createServer((req, res) => {
     const url = new URL(req.url || '', `http://${req.headers.host}`)
@@ -270,7 +303,98 @@ io.on("connection", (socket) => {
         }
     })
 
-    // WebRTC signaling relay - Server acts as signaling hub between players and viewers
+    // NEW: WebRTC connection directly to server (true client-server)
+    socket.on("webrtc-offer-to-server", async (data: { offer: RTCSessionDescriptionInit; role: 'player' | 'viewer' }) => {
+        console.log(`🤝 Received WebRTC offer from ${data.role}: ${socket.id}`)
+        
+        try {
+            const pc = new RTCPeerConnection({
+                iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
+            })
+
+            if (data.role === 'player') {
+                // Player connection - receive video stream
+                playerWebRTCConnections.set(socket.id, pc)
+                
+                pc.ontrack = (event) => {
+                    console.log(`📺 Received video stream from player: ${socket.id}`)
+                    console.log(`📊 Event details:`, {
+                        streams: event.streams.length,
+                        track: event.track.kind,
+                        trackState: event.track.readyState
+                    })
+                    const [stream] = event.streams
+                    if (stream) {
+                        console.log(`✅ Stream received with ${stream.getTracks().length} tracks`)
+                        serverMediaStreams.set(socket.id, stream)
+                        // Relay this stream to all viewers
+                        relayStreamToViewers(socket.id, stream)
+                    } else {
+                        console.error(`❌ No stream in ontrack event from player ${socket.id}`)
+                    }
+                }
+            } else {
+                // Viewer connection - will receive video streams
+                viewerWebRTCConnections.set(socket.id, pc)
+                console.log(`📋 Added viewer ${socket.id} to WebRTC connections map`)
+                
+                // Add existing streams to this viewer
+                serverMediaStreams.forEach((stream, playerId) => {
+                    if (players[playerId]) {
+                        try {
+                            stream.getTracks().forEach(track => {
+                                pc.addTrack(track, stream)
+                            })
+                            console.log(`📤 Added existing stream from ${players[playerId].name} to viewer ${socket.id}`)
+                        } catch (error) {
+                            console.error(`❌ Error adding existing stream to viewer ${socket.id}:`, error)
+                        }
+                    }
+                })
+                
+                console.log(`📊 Total viewers in WebRTC map: ${viewerWebRTCConnections.size}`)
+            }
+
+            // Handle ICE candidates
+            pc.onicecandidate = (event) => {
+                if (event.candidate) {
+                    socket.emit('webrtc-ice-candidate-from-server', {
+                        candidate: event.candidate
+                    })
+                }
+            }
+
+            // Set remote description and create answer
+            await pc.setRemoteDescription(new RTCSessionDescription(data.offer))
+            const answer = await pc.createAnswer()
+            await pc.setLocalDescription(answer)
+
+            // Send answer back to client
+            socket.emit('webrtc-answer-from-server', {
+                answer: answer
+            })
+
+            console.log(`✅ WebRTC connection established with ${data.role}: ${socket.id}`)
+            
+        } catch (error) {
+            console.error(`❌ WebRTC error with ${data.role} ${socket.id}:`, error)
+        }
+    })
+
+    socket.on("webrtc-ice-candidate-to-server", (data: { candidate: RTCIceCandidateInit }) => {
+        const playerPc = playerWebRTCConnections.get(socket.id)
+        const viewerPc = viewerWebRTCConnections.get(socket.id)
+        
+        if (playerPc) {
+            playerPc.addIceCandidate(new RTCIceCandidate(data.candidate))
+            console.log(`🧊 Added ICE candidate from player: ${socket.id}`)
+        } else if (viewerPc) {
+            viewerPc.addIceCandidate(new RTCIceCandidate(data.candidate))
+            console.log(`🧊 Added ICE candidate from viewer: ${socket.id}`)
+        }
+    })
+
+    // LEGACY: WebRTC signaling relay - Server acts as signaling hub between players and viewers
     socket.on("webrtc-offer", (data: { playerId: string; offer: RTCSessionDescriptionInit; targetViewerId?: string }) => {
         console.log(`🤝 Received WebRTC offer from player: ${players[socket.id]?.name} (${socket.id})`)
         webrtcConnections++
@@ -403,6 +527,22 @@ io.on("connection", (socket) => {
         } else if (viewers.has(socket.id)) {
             viewers.delete(socket.id)
             console.log(`👁️ Removed viewer: ${socket.id}`)
+        }
+
+        // Clean up WebRTC connections
+        const playerPc = playerWebRTCConnections.get(socket.id)
+        if (playerPc) {
+            playerPc.close()
+            playerWebRTCConnections.delete(socket.id)
+            serverMediaStreams.delete(socket.id)
+            console.log(`🔌 Cleaned up player WebRTC connection: ${socket.id}`)
+        }
+        
+        const viewerPc = viewerWebRTCConnections.get(socket.id)
+        if (viewerPc) {
+            viewerPc.close()
+            viewerWebRTCConnections.delete(socket.id)
+            console.log(`🔌 Cleaned up viewer WebRTC connection: ${socket.id}`)
         }
         
         console.log(`👥 Remaining players: ${Object.keys(players).length}, viewers: ${viewers.size}, active streams: ${activeStreams.size}`)

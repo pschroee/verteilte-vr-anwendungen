@@ -9,6 +9,56 @@ export default function ClientServerClientPage() {
     const [players, setPlayers] = useState<Players>({})
     const [myId, setMyId] = useState<string | null>(null)
     const canvasStreamRef = useRef<MediaStream | null>(null)
+    const serverConnectionRef = useRef<RTCPeerConnection | null>(null)
+
+    // NEW: Function to create WebRTC connection to server
+    const createServerConnection = async (): Promise<void> => {
+        if (!canvasStreamRef.current || !socket) {
+            console.error('❌ No canvas stream or socket available for server connection')
+            return
+        }
+
+        console.log('📺 Creating WebRTC connection to server...')
+        
+        const iceConfig = {
+            iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+        }
+        
+        const pc = new RTCPeerConnection(iceConfig)
+        serverConnectionRef.current = pc
+        
+        // Add video track to server
+        const videoTrack = canvasStreamRef.current.getVideoTracks()[0]
+        if (videoTrack) {
+            pc.addTrack(videoTrack, canvasStreamRef.current)
+            console.log('📤 Added video track to server connection')
+        }
+        
+        // Handle ICE candidates
+        pc.onicecandidate = (event) => {
+            if (event.candidate && socket) {
+                socket.emit('webrtc-ice-candidate-to-server', {
+                    candidate: event.candidate
+                })
+            }
+        }
+
+        // Handle connection state changes
+        pc.onconnectionstatechange = () => {
+            console.log(`🔌 WebRTC connection to server: ${pc.connectionState}`)
+        }
+        
+        // Create offer for server
+        const offer = await pc.createOffer()
+        await pc.setLocalDescription(offer)
+        
+        console.log(`📤 Sending WebRTC offer to server`)
+        socket.emit('webrtc-offer-to-server', {
+            offer: offer,
+            role: 'player'
+        })
+        console.log(`✅ WebRTC offer sent to server`)
+    }
 
     useEffect(() => {
         const sock = io("http://localhost:3000")
@@ -47,88 +97,28 @@ export default function ClientServerClientPage() {
             })
         })
 
-        // WebRTC signaling handlers - handle multiple viewer connections
-        const viewerConnections = new Map<string, RTCPeerConnection>()
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ;(window as any).viewerConnections = viewerConnections
-
-        sock.on("webrtc-answer", (data: { viewerId: string; answer: RTCSessionDescriptionInit }) => {
-            const pc = viewerConnections.get(data.viewerId)
-            if (pc) {
-                pc.setRemoteDescription(new RTCSessionDescription(data.answer))
-                console.log(`📨 Received WebRTC answer from viewer: ${data.viewerId}`)
+        // NEW: Handle WebRTC responses from server
+        sock.on("webrtc-answer-from-server", async (data: { answer: RTCSessionDescriptionInit }) => {
+            if (serverConnectionRef.current) {
+                await serverConnectionRef.current.setRemoteDescription(new RTCSessionDescription(data.answer))
+                console.log(`📨 Received WebRTC answer from server`)
             }
         })
 
-        sock.on("webrtc-ice-candidate", (data: { viewerId: string; candidate: RTCIceCandidateInit }) => {
-            const pc = viewerConnections.get(data.viewerId)
-            if (pc) {
-                pc.addIceCandidate(new RTCIceCandidate(data.candidate))
-                console.log(`🧊 Added ICE candidate from viewer: ${data.viewerId}`)
-            }
-        })
-
-        // Handle new viewer requests
-        sock.on("viewer-request-stream", (data: { viewerId: string }) => {
-            console.log(`👁️ New viewer requesting stream: ${data.viewerId}`)
-            
-            if (!canvasStreamRef.current) {
-                console.error('❌ No canvas stream available for viewer request')
-                return
-            }
-            
-            console.log('📺 Canvas stream available, creating connection to viewer...')
-            if (canvasStreamRef.current) {
-                const createViewerConnection = async (viewerId: string) => {
-                    const iceConfig = {
-                        iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-                    }
-                    
-                    const pc = new RTCPeerConnection(iceConfig)
-                    viewerConnections.set(viewerId, pc)
-                    
-                    // Add video track
-                    const videoTrack = canvasStreamRef.current!.getVideoTracks()[0]
-                    if (videoTrack) {
-                        pc.addTrack(videoTrack, canvasStreamRef.current!)
-                    }
-                    
-                    // Handle ICE candidates
-                    pc.onicecandidate = (event) => {
-                        if (event.candidate) {
-                            sock.emit('webrtc-ice-candidate', {
-                                viewerId: viewerId,
-                                candidate: event.candidate
-                            })
-                        }
-                    }
-                    
-                    // Create offer for viewer
-                    const offer = await pc.createOffer()
-                    await pc.setLocalDescription(offer)
-                    
-                    console.log(`📤 Sending WebRTC offer to viewer: ${viewerId}`)
-                    sock.emit('webrtc-offer', {
-                        playerId: myId,
-                        targetViewerId: viewerId,
-                        offer: offer
-                    })
-                    console.log(`✅ WebRTC offer sent to viewer: ${viewerId}`)
-                }
-                
-                createViewerConnection(data.viewerId).catch(console.error)
+        sock.on("webrtc-ice-candidate-from-server", (data: { candidate: RTCIceCandidateInit }) => {
+            if (serverConnectionRef.current) {
+                serverConnectionRef.current.addIceCandidate(new RTCIceCandidate(data.candidate))
+                console.log(`🧊 Added ICE candidate from server`)
             }
         })
 
         return () => {
-            // Clean up all viewer connections
-            viewerConnections.forEach((pc, viewerId) => {
-                pc.close()
-                console.log(`🚫 Closed connection to viewer: ${viewerId}`)
-            })
-            viewerConnections.clear()
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            ;(window as any).viewerConnections = null
+            // Clean up server connection
+            if (serverConnectionRef.current) {
+                serverConnectionRef.current.close()
+                console.log(`🚫 Closed connection to server`)
+                serverConnectionRef.current = null
+            }
             
             sock.disconnect()
         }
@@ -171,10 +161,15 @@ export default function ClientServerClientPage() {
 
                 const frameInterval: number | null = null
 
-                // Notify server that video stream is available (WebRTC approach)
+                // NEW: Create WebRTC connection to server instead of notifying for viewers
                 if (socket && myId && canvasStreamRef.current) {
                     socket.emit('videoStreamStart', { playerId: myId })
-                    console.log('📤 Notified server about video stream start - ready for viewer connections')
+                    console.log('📤 Notified server about video stream start')
+                    
+                    // Create WebRTC connection to server
+                    setTimeout(() => {
+                        createServerConnection().catch(console.error)
+                    }, 1000) // Small delay to ensure stream is ready
                 }
 
                 const video = document.createElement('video')
