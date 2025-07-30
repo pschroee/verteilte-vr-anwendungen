@@ -172,16 +172,23 @@ export default function P2PVideoPage() {
                         // Remove video stream
                         setVideoStreams(prev => {
                             const newStreams = { ...prev }
-                            delete newStreams[remoteId]
+                            if (newStreams[remoteId]) {
+                                console.log(`🧹 Removing video stream for disconnected peer: ${remoteId}`)
+                                delete newStreams[remoteId]
+                            }
                             return newStreams
                         })
                         
                         // Remove players from this peer
                         setPlayers(prev => {
                             const newPlayers = { ...prev }
-                            // Remove players that might have come from this peer
-                            // Since we can't easily track which players came from which peer,
-                            // we'll rely on peer-left events and timeout cleanup
+                            Object.keys(playerSourcesRef.current).forEach(playerId => {
+                                if (playerSourcesRef.current[playerId] === remoteId) {
+                                    console.log(`🧹 Removing player ${playerId} from failed connection ${remoteId}`)
+                                    delete newPlayers[playerId]
+                                    delete playerSourcesRef.current[playerId]
+                                }
+                            })
                             return newPlayers
                         })
                         
@@ -233,8 +240,10 @@ export default function P2PVideoPage() {
                             
                             // Add new players from this peer
                             Object.values(message.players).forEach(player => {
-                                newPlayers[player.id] = player
-                                playerSourcesRef.current[player.id] = fromPeer
+                                if (player && player.id) {
+                                    newPlayers[player.id] = player
+                                    playerSourcesRef.current[player.id] = fromPeer
+                                }
                             })
                             
                             return newPlayers
@@ -243,6 +252,12 @@ export default function P2PVideoPage() {
                     case "newPlayer":
                         console.log("👤 New player:", message.player.name, "from peer:", fromPeer)
                         setPlayers(prev => {
+                            // Validate player data
+                            if (!message.player || !message.player.id) {
+                                console.warn("⚠️ Received invalid player data:", message.player)
+                                return prev
+                            }
+                            
                             // Check if this player already exists from a different peer
                             const existingSource = playerSourcesRef.current[message.player.id]
                             if (existingSource && existingSource !== fromPeer) {
@@ -465,7 +480,10 @@ export default function P2PVideoPage() {
                 // Remove video stream
                 setVideoStreams(prev => {
                     const newStreams = { ...prev }
-                    delete newStreams[peerId]
+                    if (newStreams[peerId]) {
+                        console.log(`🧹 Removing video stream for peer that left: ${peerId}`)
+                        delete newStreams[peerId]
+                    }
                     return newStreams
                 })
                 
@@ -534,7 +552,7 @@ export default function P2PVideoPage() {
                     </p>
                 ) : (
                     <div style={{ display: 'grid', gap: '10px' }}>
-                        {Object.values(players).map((player) => (
+                        {Object.values(players).filter(player => player).map((player) => (
                             <div 
                                 key={player.id}
                                 style={{
@@ -548,18 +566,18 @@ export default function P2PVideoPage() {
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                     <div>
                                         <h4 style={{ margin: '0 0 5px 0', color: '#333' }}>
-                                            {player.name}
+                                            {player?.name || 'Unknown Player'}
                                         </h4>
                                         <p style={{ margin: '0', color: '#666', fontSize: '0.9em' }}>
-                                            ID: {player.id}
+                                            ID: {player?.id || 'Unknown ID'}
                                         </p>
                                     </div>
                                     <div style={{ textAlign: 'right', fontSize: '0.8em', color: '#888' }}>
                                         <div>Position:</div>
                                         <div>
-                                            X: {player.position.x.toFixed(2)}<br/>
-                                            Y: {player.position.y.toFixed(2)}<br/>
-                                            Z: {player.position.z.toFixed(2)}
+                                            X: {player?.position?.x?.toFixed(2) || '0.00'}<br/>
+                                            Y: {player?.position?.y?.toFixed(2) || '0.00'}<br/>
+                                            Z: {player?.position?.z?.toFixed(2) || '0.00'}
                                         </div>
                                     </div>
                                 </div>
@@ -579,7 +597,7 @@ export default function P2PVideoPage() {
                 ) : (
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '15px' }}>
                         {Object.entries(videoStreams).map(([peerId, stream]) => {
-                            const player = Object.values(players).find(p => p.id === peerId)
+                            const player = Object.values(players).filter(p => p).find(p => p.id === peerId)
                             return (
                                 <div 
                                     key={peerId}
