@@ -91,8 +91,6 @@ export default function P2PClientPage() {
     // Track viewers that are waiting for canvas to be ready
     const pendingViewersRef = useRef<Set<string>>(new Set())
     
-    // Constants for connection limits
-    const MAX_VIDEO_CONNECTIONS = 3 // Conservative limit based on browser research
     
     // Helper function to add video tracks to viewer peer connections
     const addVideoTracksToViewer = useCallback((peerId: string) => {
@@ -107,15 +105,7 @@ export default function P2PClientPage() {
             return
         }
         
-        // Check if we're at the video connection limit
-        const currentVideoConnections = Array.from(viewerPeersRef.current).length
-        if (currentVideoConnections >= MAX_VIDEO_CONNECTIONS) {
-            console.log(`⚠️ Video connection limit reached (${MAX_VIDEO_CONNECTIONS}), not adding video to ${peerId}`)
-            console.log(`📊 Current video viewers: ${Array.from(viewerPeersRef.current).map(id => id.substring(0, 8)).join(', ')}`)
-            return
-        }
-        
-        console.log(`📤 Adding video tracks to viewer peer: ${peerId} (${currentVideoConnections + 1}/${MAX_VIDEO_CONNECTIONS})`)
+        console.log(`📤 Adding video tracks to viewer peer: ${peerId}`)
         
         // Check if we already have video senders for this peer
         const senders = pc.getSenders()
@@ -783,7 +773,6 @@ export default function P2PClientPage() {
                     }
                 }
                 
-                let videoConnectionsAdded = 0
                 Object.entries(peersRef.current).forEach(([peerId, pc]) => {
                     // Check if this connection already has video tracks
                     const senders = pc.getSenders()
@@ -791,12 +780,11 @@ export default function P2PClientPage() {
                         sender.track && sender.track.kind === 'video'
                     )
                     
-                    if (!hasVideoSender && videoConnectionsAdded < MAX_VIDEO_CONNECTIONS) {
-                        console.log(`📹 Adding video tracks to existing connection ${peerId} (${videoConnectionsAdded + 1}/${MAX_VIDEO_CONNECTIONS})`)
+                    if (!hasVideoSender) {
+                        console.log(`📹 Adding video tracks to existing connection ${peerId}`)
                         stream.getTracks().forEach((track) => {
                             pc.addTrack(track, stream)
                         })
-                        videoConnectionsAdded++
                         
                         // If connection is already established, we need to renegotiate
                         if (pc.connectionState === 'connected') {
@@ -816,10 +804,8 @@ export default function P2PClientPage() {
                                 })
                                 .catch(err => console.error(`Renegotiation error for ${peerId}:`, err))
                         }
-                    } else if (hasVideoSender) {
-                        console.log(`✅ Connection ${peerId} already has video tracks`)
                     } else {
-                        console.log(`⚠️ Skipping video for ${peerId} - connection limit reached (${videoConnectionsAdded}/${MAX_VIDEO_CONNECTIONS})`)
+                        console.log(`✅ Connection ${peerId} already has video tracks`)
                     }
                 })
 
