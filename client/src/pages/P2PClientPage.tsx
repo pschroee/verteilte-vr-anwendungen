@@ -34,6 +34,8 @@ export default function P2PClientPage() {
     const dataChannelsRef = useRef<Record<string, RTCDataChannel>>({})
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const socketRef = useRef<any>(null)
+    // Queue for ICE candidates that arrive before remote description is set
+    const iceCandidateQueues = useRef<Record<string, RTCIceCandidateInit[]>>({})
 
     // ──────────────────────────────────────────────────────────────────────────
     // 1) ICE-Konfiguration
@@ -48,6 +50,29 @@ export default function P2PClientPage() {
     // 2) Hilfsfunktion: Bestimme wer der "Initiator" ist (kleinere Socket-ID)
     const shouldInitiate = useCallback((mySocketId: string, remoteSocketId: string) => {
         return mySocketId < remoteSocketId
+    }, [])
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // 2.5) Hilfsfunktion: Verarbeite wartende ICE Candidates
+    const processQueuedIceCandidates = useCallback(async (remoteId: string) => {
+        const pc = peersRef.current[remoteId]
+        const queue = iceCandidateQueues.current[remoteId]
+        
+        if (!pc || !queue || queue.length === 0) return
+        
+        console.log(`🧊 Processing ${queue.length} queued ICE candidates for ${remoteId}`)
+        
+        for (const candidate of queue) {
+            try {
+                await pc.addIceCandidate(new RTCIceCandidate(candidate))
+                console.log(`✅ Added queued ICE candidate for ${remoteId}`)
+            } catch (err) {
+                console.error("Error adding queued ICE candidate:", err)
+            }
+        }
+        
+        // Clear the queue
+        iceCandidateQueues.current[remoteId] = []
     }, [])
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -184,6 +209,11 @@ export default function P2PClientPage() {
 
             const pc = new RTCPeerConnection(iceConfig)
             peersRef.current[remoteId] = pc
+            
+            // Initialize ICE candidate queue for this peer
+            if (!iceCandidateQueues.current[remoteId]) {
+                iceCandidateQueues.current[remoteId] = []
+            }
 
             // ICE Candidate Handler
             pc.onicecandidate = (ev) => {
@@ -321,8 +351,11 @@ export default function P2PClientPage() {
                     const desc = new RTCSessionDescription(signal.sdp)
 
                     if (desc.type === "offer") {
-                        // Nur setzen wenn wir noch nicht im stable state sind oder kein remote description haben
-                        if (pc.signalingState !== "stable" || !pc.remoteDescription) {
+                        console.log(`📥 Received offer from ${remoteId}, current state: ${pc.signalingState}`)
+                        
+                        // Handle offer more gracefully
+                        if (pc.signalingState === "stable" && !pc.remoteDescription) {
+                            // Normal case - we're ready to receive an offer
                             await pc.setRemoteDescription(desc)
                             const answer = await pc.createAnswer()
                             await pc.setLocalDescription(answer)
@@ -333,35 +366,75 @@ export default function P2PClientPage() {
                                 signal: { sdp: pc.localDescription },
                             }
                             sock.emit("signal", payload2)
+                            console.log(`📤 Sent answer to ${remoteId}`)
+                            
+                            // Process any queued ICE candidates
+                            await processQueuedIceCandidates(remoteId)
+                            
+                        } else if (pc.signalingState === "have-local-offer") {
+                            // Glare condition - both peers sent offers simultaneously
+                            console.log(`⚡ Glare condition with ${remoteId}, resolving...`)
+                            
+                            // Lower ID wins, higher ID restarts
+                            if (sock.id > remoteId) {
+                                console.log(`🔄 Restarting connection (we have higher ID)`)
+                                pc.close()
+                                delete peersRef.current[remoteId]
+                                iceCandidateQueues.current[remoteId] = []
+                                
+                                // Create new connection as non-initiator
+                                pc = createPeerConnection(remoteId, false)
+                                await pc.setRemoteDescription(desc)
+                                const answer = await pc.createAnswer()
+                                await pc.setLocalDescription(answer)
+
+                                const payload2: SignalPayload = {
+                                    from: sock.id,
+                                    to: remoteId,
+                                    signal: { sdp: pc.localDescription },
+                                }
+                                sock.emit("signal", payload2)
+                            } else {
+                                console.log(`⏳ Ignoring offer (we have lower ID, remote peer should restart)`)
+                            }
                         } else {
-                            console.log("⚠️ Ignoring offer - already in stable state with", remoteId)
+                            console.log(`⚠️ Ignoring offer - unexpected state: ${pc.signalingState}`)
                         }
+                        
                     } else if (desc.type === "answer") {
-                        // Nur setzen wenn wir auf eine Answer warten (have-local-offer state)
+                        console.log(`📥 Received answer from ${remoteId}, current state: ${pc.signalingState}`)
+                        
                         if (pc.signalingState === "have-local-offer") {
                             await pc.setRemoteDescription(desc)
+                            console.log(`✅ Connection established with ${remoteId}`)
+                            
+                            // Process any queued ICE candidates
+                            await processQueuedIceCandidates(remoteId)
                         } else {
-                            console.log(
-                                "⚠️ Ignoring answer - not in have-local-offer state with",
-                                remoteId,
-                                "current state:",
-                                pc.signalingState
-                            )
+                            console.log(`⚠️ Ignoring answer - not waiting for one. State: ${pc.signalingState}`)
                         }
                     }
                 }
 
                 if (signal.candidate) {
-                    // ICE Candidates nur hinzufügen wenn wir eine remote description haben
+                    // Queue ICE candidates if we don't have remote description yet
                     if (pc.remoteDescription) {
-                        await pc.addIceCandidate(new RTCIceCandidate(signal.candidate))
+                        try {
+                            await pc.addIceCandidate(new RTCIceCandidate(signal.candidate))
+                            console.log(`🧊 Added ICE candidate from ${remoteId}`)
+                        } catch (err) {
+                            console.error("Error adding ICE candidate:", err)
+                        }
                     } else {
-                        console.log("⚠️ Queuing ICE candidate - no remote description yet")
-                        // Für bessere Stabilität könnten wir die candidates queuen und später hinzufügen
+                        console.log(`📦 Queuing ICE candidate from ${remoteId} - no remote description yet`)
+                        if (!iceCandidateQueues.current[remoteId]) {
+                            iceCandidateQueues.current[remoteId] = []
+                        }
+                        iceCandidateQueues.current[remoteId].push(signal.candidate)
                     }
                 }
             } catch (err) {
-                console.error("Fehler bei signal handling:", err, "- Signaling state:", pc.signalingState)
+                console.error(`❌ Signal handling error with ${remoteId}:`, err, "- State:", pc.signalingState)
             }
         })
 
@@ -388,6 +461,9 @@ export default function P2PClientPage() {
                 }
                 delete peersRef.current[leftId]
             }
+
+            // Clear ICE candidate queue
+            delete iceCandidateQueues.current[leftId]
 
             setPlayers((prev) => {
                 const copy = { ...prev }
