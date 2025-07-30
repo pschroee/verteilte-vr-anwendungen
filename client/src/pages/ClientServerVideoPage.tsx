@@ -204,6 +204,21 @@ export default function ClientServerVideoPage() {
             }
         })
 
+        // NEW: Handle renegotiation when server adds new tracks
+        sock.on("webrtc-renegotiation-needed", async (data: { offer: RTCSessionDescriptionInit }) => {
+            if (serverConnection) {
+                console.log(`🔄 Received renegotiation offer from server`)
+                await serverConnection.setRemoteDescription(new RTCSessionDescription(data.offer))
+                const answer = await serverConnection.createAnswer()
+                await serverConnection.setLocalDescription(answer)
+                
+                sock.emit('webrtc-renegotiation-answer', {
+                    answer: answer
+                })
+                console.log(`📤 Sent renegotiation answer to server`)
+            }
+        })
+
         // Create server connection when viewer registers
         setTimeout(() => {
             createServerConnection().catch(console.error)

@@ -62,7 +62,7 @@ const WEBRTC_VIDEO_BYTES_PER_SECOND = (2 * 1000000) / 8 // 2 Mbps in bytes/secon
 const activeWebrtcStreams = new Map<string, number>() // playerId -> start timestamp
 
 // Helper function to relay stream to all viewers
-function relayStreamToViewers(playerId: string, stream: MediaStream) {
+async function relayStreamToViewers(playerId: string, stream: MediaStream) {
     console.log(`📡 Relaying stream from player ${playerId} to ${viewerWebRTCConnections.size} viewers`)
     console.log(`📋 Available viewers: ${Array.from(viewerWebRTCConnections.keys()).join(', ')}`)
     
@@ -71,7 +71,7 @@ function relayStreamToViewers(playerId: string, stream: MediaStream) {
         return
     }
     
-    viewerWebRTCConnections.forEach((viewerPc, viewerId) => {
+    for (const [viewerId, viewerPc] of viewerWebRTCConnections.entries()) {
         try {
             const tracks = stream.getTracks()
             console.log(`🎬 Stream has ${tracks.length} tracks:`, tracks.map(t => `${t.kind}(${t.readyState})`))
@@ -82,10 +82,23 @@ function relayStreamToViewers(playerId: string, stream: MediaStream) {
             })
             console.log(`✅ Added stream from ${players[playerId]?.name || playerId} to viewer ${viewerId}`)
             console.log(`🔍 Viewer connection state: ${viewerPc.connectionState}`)
+            
+            // Trigger renegotiation after adding tracks
+            console.log(`🔄 Triggering renegotiation for viewer ${viewerId}`)
+            const offer = await viewerPc.createOffer()
+            await viewerPc.setLocalDescription(offer)
+            
+            const viewerSocket = io.sockets.sockets.get(viewerId)
+            if (viewerSocket) {
+                viewerSocket.emit('webrtc-renegotiation-needed', {
+                    offer: offer
+                })
+                console.log(`📤 Sent renegotiation offer to viewer ${viewerId}`)
+            }
         } catch (error) {
             console.error(`❌ Error adding stream to viewer ${viewerId}:`, error)
         }
-    })
+    }
 }
 
 const httpServer = createServer((req, res) => {
@@ -337,21 +350,6 @@ io.on("connection", (socket) => {
                 // Viewer connection - will receive video streams
                 viewerWebRTCConnections.set(socket.id, pc)
                 console.log(`📋 Added viewer ${socket.id} to WebRTC connections map`)
-                
-                // Add existing streams to this viewer
-                serverMediaStreams.forEach((stream, playerId) => {
-                    if (players[playerId]) {
-                        try {
-                            stream.getTracks().forEach(track => {
-                                pc.addTrack(track, stream)
-                            })
-                            console.log(`📤 Added existing stream from ${players[playerId].name} to viewer ${socket.id}`)
-                        } catch (error) {
-                            console.error(`❌ Error adding existing stream to viewer ${socket.id}:`, error)
-                        }
-                    }
-                })
-                
                 console.log(`📊 Total viewers in WebRTC map: ${viewerWebRTCConnections.size}`)
             }
 
@@ -376,6 +374,38 @@ io.on("connection", (socket) => {
 
             console.log(`✅ WebRTC connection established with ${data.role}: ${socket.id}`)
             
+            // If this is a viewer and we have existing streams, relay them after connection
+            if (data.role === 'viewer' && serverMediaStreams.size > 0) {
+                console.log(`🎬 Relaying ${serverMediaStreams.size} existing streams to new viewer`)
+                setTimeout(async () => {
+                    const viewerPc = viewerWebRTCConnections.get(socket.id)
+                    if (!viewerPc) return
+                    
+                    for (const [playerId, stream] of serverMediaStreams.entries()) {
+                        if (players[playerId]) {
+                            try {
+                                console.log(`📤 Adding existing stream from ${players[playerId].name} to new viewer`)
+                                const tracks = stream.getTracks()
+                                tracks.forEach(track => {
+                                    viewerPc.addTrack(track, stream)
+                                })
+                                
+                                // Trigger renegotiation
+                                const offer = await viewerPc.createOffer()
+                                await viewerPc.setLocalDescription(offer)
+                                
+                                socket.emit('webrtc-renegotiation-needed', {
+                                    offer: offer
+                                })
+                                console.log(`📤 Sent renegotiation offer to new viewer`)
+                            } catch (error) {
+                                console.error(`❌ Error adding existing stream to new viewer:`, error)
+                            }
+                        }
+                    }
+                }, 1000) // Small delay to ensure connection is stable
+            }
+            
         } catch (error) {
             console.error(`❌ WebRTC error with ${data.role} ${socket.id}:`, error)
         }
@@ -391,6 +421,15 @@ io.on("connection", (socket) => {
         } else if (viewerPc) {
             viewerPc.addIceCandidate(new RTCIceCandidate(data.candidate))
             console.log(`🧊 Added ICE candidate from viewer: ${socket.id}`)
+        }
+    })
+
+    // NEW: Handle renegotiation answer from viewer
+    socket.on("webrtc-renegotiation-answer", async (data: { answer: RTCSessionDescriptionInit }) => {
+        const viewerPc = viewerWebRTCConnections.get(socket.id)
+        if (viewerPc) {
+            await viewerPc.setRemoteDescription(new RTCSessionDescription(data.answer))
+            console.log(`✅ Completed renegotiation with viewer: ${socket.id}`)
         }
     })
 
