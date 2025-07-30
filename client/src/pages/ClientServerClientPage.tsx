@@ -408,6 +408,17 @@ export default function ClientServerClientPage() {
             })
         })
 
+        // Handle player disconnection
+        sock.on("playerDisconnected", (data: { playerId: string }) => {
+            console.log("👋 Player disconnected:", data.playerId)
+            
+            setPlayers(prev => {
+                const newPlayers = { ...prev }
+                delete newPlayers[data.playerId]
+                return newPlayers
+            })
+        })
+
         // Handle disconnect
         sock.on("disconnect", () => {
             console.log("❌ Disconnected from server")

@@ -367,6 +367,12 @@ io.on("connection", (socket: Socket) => {
                     viewer.socket.emit("playersUpdate", playerList)
                     viewer.socket.emit("playerDisconnected", { playerId: clientId })
                 })
+                
+                // IMPORTANT: Also notify other players about player removal
+                players.forEach(otherPlayer => {
+                    otherPlayer.socket.emit("playerDisconnected", { playerId: clientId })
+                })
+                
                 bytesOut += JSON.stringify(playerList).length * viewers.size
                 
             } else if (client.type === 'viewer') {
