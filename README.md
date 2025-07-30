@@ -17,11 +17,11 @@ Beide Architekturen streamen Live-WebGL/A-Frame-VR-Szenen zwischen Nutzern in Ec
 
 ### Client-Server-Architektur (Port 3000)
 ```
-Spieler 1 ←WebRTC→ ┐
-Spieler 2 ←WebRTC→ ┤
-Spieler 3 ←WebRTC→ ┼─ SERVER ─┬─ WebRTC→ Zuschauer 1
-...               │          ├─ WebRTC→ Zuschauer 2  
-Spieler N ←WebRTC→ ┘          └─ WebRTC→ Zuschauer M
+Player 1 ←WebRTC→ ┐
+Player 2 ←WebRTC→ ┤
+Player 3 ←WebRTC→ ┼─ SERVER ─┬─ WebRTC→ Viewer 1
+...               │          ├─ WebRTC→ Viewer 2  
+Player N ←WebRTC→ ┘          └─ WebRTC→ Viewer M
 ```
 - **Verbindungen**: Linear O(N) - nur Server skaliert
 - **Video-Flow**: Client → Server WebRTC → Viewer WebRTC
@@ -58,12 +58,12 @@ Client D ←──→ Client C ←──┘
 ### Load-Testing-Suite
 Das Projekt beinhaltet ein **akademisches Load-Testing-Framework** mit 8 optimierten Testszenarien:
 
-| Szenario | Spieler | Zuschauer | Dauer | Forschungszweck |
+| Szenario | Player | Viewer | Dauer | Forschungszweck |
 |----------|---------|-----------|--------|-----------------|
 | `minimal_test` | 1 | 1 | 30s | Schnelle Validierung |
 | `basic_comparison` | 2 | 1 | 60s | P2P vs Client-Server Basis |
 | `small_group` | 2 | 2 | 90s | Gleiche Teilnehmeranzahl |
-| `medium_group` | 3 | 2 | 120s | Mehr Spieler als Zuschauer |
+| `medium_group` | 3 | 2 | 120s | Mehr Player als Viewer |
 | `viewer_heavy` | 2 | 3 | 120s | Broadcasting-Effizienz |
 | `balanced_load` | 3 | 3 | 150s | Gleichmäßige Lastverteilung |
 | `player_heavy` | 4 | 2 | 150s | Hohe Content-Erstellung |
@@ -124,12 +124,12 @@ python main.py single --scenario viewer_heavy --architecture clientserver
 ## Anwendung verwenden
 
 ### P2P-Modus
-1. **Spieler**: `http://localhost:5173/p2p-client` - VR-Szene mit Kamera-Steuerung
-2. **Zuschauer**: `http://localhost:5173/p2p-video` - Video-Streams von allen Spielern
+1. **Player**: `http://localhost:5173/p2p-client` - VR-Szene mit Kamera-Steuerung
+2. **Viewer**: `http://localhost:5173/p2p-video` - Video-Streams von allen Playern
 
 ### Client-Server-Modus
-1. **Spieler**: `http://localhost:5173/clientserver-client` - VR-Szene, Stream zum Server
-2. **Zuschauer**: `http://localhost:5173/clientserver-video` - Server-weitergeleitete Streams
+1. **Player**: `http://localhost:5173/clientserver-client` - VR-Szene, Stream zum Server
+2. **Viewer**: `http://localhost:5173/clientserver-video` - Server-weitergeleitete Streams
 
 ## Forschungsergebnisse
 
@@ -150,7 +150,7 @@ Das Projekt umfasst eine **42-minütige vollständige Testsuite** mit über 200.
 - **Verbindungen pro Client**: 1 - nur zum Server
 - **Gesamtverbindungen**: N - lineares Wachstum
 - **Bandbreiten-Stabilität**: Konstant 12-23 Mbps unabhängig von Teilnehmerzahl
-- **Server-Last**: P×V Streams (P=Spieler, V=Zuschauer)
+- **Server-Last**: P×V Streams (P=Player, V=Viewer)
 - **Client-Last**: Konstant (nur eine Verbindung)
 - **Optimal**: 2+ Teilnehmer - "Nur der Server wächst"
 
@@ -177,8 +177,8 @@ Das Projekt umfasst eine **42-minütige vollständige Testsuite** mit über 200.
 **Lösung**: ClientHello-Protokoll mit verzögerter Track-Addition - nur zu Viewern senden
 
 ### Mehrfach-Stream-Anzeige
-**Problem**: Zuschauer müssen mehrere Spieler-Video-Streams gleichzeitig mit Identifikation anzeigen
-**Lösung**: Stream-Metadaten-System für Spieler-Identifikation und Echtzeit-Updates
+**Problem**: Viewer müssen mehrere Player-Video-Streams gleichzeitig mit Identifikation anzeigen
+**Lösung**: Stream-Metadaten-System für Player-Identifikation und Echtzeit-Updates
 
 ## Projektstruktur
 
@@ -186,10 +186,10 @@ Das Projekt umfasst eine **42-minütige vollständige Testsuite** mit über 200.
 verteilte-vr-anwendungen/
 ├── client/                     # React VR Frontend
 │   ├── src/pages/
-│   │   ├── P2PClientPage.tsx          # P2P VR-Spieler
-│   │   ├── P2PVideoPage.tsx           # P2P Video-Zuschauer
-│   │   ├── ClientServerClientPage.tsx # Client-Server VR-Spieler
-│   │   └── ClientServerVideoPage.tsx  # Client-Server Video-Zuschauer
+│   │   ├── P2PClientPage.tsx          # P2P VR-Player
+│   │   ├── P2PVideoPage.tsx           # P2P Video-Viewer
+│   │   ├── ClientServerClientPage.tsx # Client-Server VR-Player
+│   │   └── ClientServerVideoPage.tsx  # Client-Server Video-Viewer
 │   └── src/components/
 │       ├── VrScene.tsx         # A-Frame VR-Szene
 │       └── UiPanel.tsx         # Benutzeroberfläche

@@ -62,12 +62,12 @@ python main.py comparison --debug
 
 Das Framework umfasst 8 forschungsoptimierte Test-Szenarien:
 
-| Szenario | Spieler | Zuschauer | Dauer | Zweck |
+| Szenario | Player | Viewer | Dauer | Zweck |
 |----------|---------|-----------|--------|-------|
 | `minimal_test` | 1 | 1 | 30s | Schnelle Validierung |
 | `basic_comparison` | 2 | 1 | 60s | P2P vs Client-Server Basis |
 | `small_group` | 2 | 2 | 90s | Gleiche Teilnehmeranzahl |
-| `medium_group` | 3 | 2 | 120s | Mehr Spieler als Zuschauer |
+| `medium_group` | 3 | 2 | 120s | Mehr Player als Viewer |
 | `viewer_heavy` | 2 | 3 | 120s | Broadcasting-Szenario |
 | `balanced_load` | 3 | 3 | 150s | Gleichmäßige Lastverteilung |
 | `player_heavy` | 4 | 2 | 150s | Hohe Content-Erstellung |
@@ -138,7 +138,7 @@ Das Framework sammelt **nur zuverlässige, messbare** Performance-Metriken von s
 - **WebRTC-Bandbreite**: Tatsächlicher Video-Datendurchsatz gemessen via WebRTC getStats() API
 - **Browser-Speichernutzung**: Echte JavaScript-Heap-Speichernutzung von performance.memory API
 - **Verbindungserfolgsraten**: Tatsächliche WebSocket/WebRTC-Verbindungsaufbauraten
-- **Client-Differenzierung**: Separate Metriken für Spieler vs. Video-Zuschauer
+- **Client-Differenzierung**: Separate Metriken für Player vs. Video-Viewer
 
 #### Ausgeschlossene unzuverlässige Metriken
 - Latenz: Browser-Navigations-Timing nicht genau für Echtzeit-VR-Streaming
@@ -148,9 +148,9 @@ Das Framework sammelt **nur zuverlässige, messbare** Performance-Metriken von s
 #### Server-seitige Metriken
 - **P2P-Server-Metriken**: Verbundene Peers, WebRTC-Signaling-Nachrichten, Bandbreitendurchsatz
 - **Client-Server WebRTC-Relay**: Stern-Topologie-Metriken mit Stream-Multiplikations-Verfolgung
-  - Aktive Spieler/Zuschauer verbunden via WebRTC zum Server
+  - Aktive Player/Viewer verbunden via WebRTC zum Server
   - WebRTC-Video-Frame-Statistiken von server-seitigen Peer-Verbindungen  
-  - Stream-Multiplikationsfaktor-Berechnung (Spieler × Zuschauer)
+  - Stream-Multiplikationsfaktor-Berechnung (Player × Viewer)
   - Server-WebRTC-Bandbreitennutzung vs Socket.IO-Signaling
 - **Ressourcennutzung**: Server-Uptime, Gesamtverbindungen/Trennungen, Datenübertragungsvolumen
 - **Echtzeit-Sammlung**: 1-Sekunden-Intervall-Sampling mit session-basiertem Datenmanagement
@@ -209,21 +209,21 @@ Erstelle benutzerdefinierte Test-Konfigurationen durch Bearbeitung von `config/s
 {
   "name": "custom_test",
   "description": "Benutzerdefinierter VR-Streaming-Test",
-  "clientCount": 3,              // Anzahl VR-Spieler
-  "videoClientCount": 2,         // Anzahl Video-Zuschauer  
+  "clientCount": 3,              // Anzahl VR-Player
+  "videoClientCount": 2,         // Anzahl Video-Viewer  
   "duration": 120000,            // Test-Dauer in Millisekunden
-  "clientCreationDelay": 3000,   // Verzögerung zwischen Spieler-Verbindungen
-  "videoClientCreationDelay": 4000, // Verzögerung zwischen Zuschauer-Verbindungen
+  "clientCreationDelay": 3000,   // Verzögerung zwischen Player-Verbindungen
+  "videoClientCreationDelay": 4000, // Verzögerung zwischen Viewer-Verbindungen
   "metrics": ["bandwidth", "memory", "connections"]
 }
 ```
 
 **Szenario-Parameter:**
-- **clientCount**: VR-Spieler, die Video-Streams generieren und übertragen
-- **videoClientCount**: Passive Zuschauer, die nur Streams empfangen
+- **clientCount**: VR-Player, die Video-Streams generieren und übertragen
+- **videoClientCount**: Passive Viewer, die nur Streams empfangen
 - **duration**: Gesamte Test-Dauer in Millisekunden
-- **clientCreationDelay**: Gestaffelte Spieler-Verbindungen für realistische Startups
-- **videoClientCreationDelay**: Gestaffelte Zuschauer-Verbindungen separat
+- **clientCreationDelay**: Gestaffelte Player-Verbindungen für realistische Startups
+- **videoClientCreationDelay**: Gestaffelte Viewer-Verbindungen separat
 
 ## Server-Management
 
@@ -297,8 +297,8 @@ Basierend auf realen WebRTC-Bandbreitenmessungen zeigen die Testergebnisse über
 
 **P2P-Architektur**:
 - Zeigt exponentiell steigende Bandbreitennutzung mit Teilnehmerzahl
-- `minimal_test` (1 Spieler, 1 Zuschauer): 11.57 Mbps
-- `max_capacity` (5 Spieler, 3 Zuschauer): 1452.84 Mbps
+- `minimal_test` (1 Player, 1 Viewer): 11.57 Mbps
+- `max_capacity` (5 Player, 3 Viewer): 1452.84 Mbps
 - Steigerung um 11.485% zwischen minimaler und maximaler Konfiguration
 
 **Client-Server-Architektur**:
@@ -330,18 +330,18 @@ P2P Signaling Server läuft
 
 Führe Szenario aus: balanced_load
 Beschreibung: Gleichmäßige Lastverteilung
-Test-Konfiguration: 3 Spieler, 3 Video-Zuschauer, 6 Clients gesamt, 150.0s Dauer
+Test-Konfiguration: 3 Player, 3 Video-Viewer, 6 Clients gesamt, 150.0s Dauer
 
 Führe balanced_load für p2p aus
-Erstelle 3 Spieler und 3 Video-Zuschauer
-Erstelle Spieler mit gestaffelten Verzögerungen...
-Erstelle Client player-1 für p2p (Spieler)
+Erstelle 3 Player und 3 Video-Viewer
+Erstelle Player mit gestaffelten Verzögerungen...
+Erstelle Client player-1 für p2p (Player)
 Starte separaten Browser für player-1...
 Browser gestartet für player-1
 Erstelle Seite für player-1...
 Navigiere player-1 zu http://localhost:5173/p2p-client
 player-1 erfolgreich navigiert
-Warte auf player-1 (Spieler) Seite bereit (max 5s)...
+Warte auf player-1 (Player) Seite bereit (max 5s)...
 player-1 ist verbunden und bereit
 Starte Metriken-Sammlung für player-1
 Client player-1 erfolgreich erstellt

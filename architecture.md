@@ -14,47 +14,47 @@ Dieses Projekt implementiert und vergleicht zwei unterschiedliche VR-Video-Strea
 ## Client-Server-Architektur
 
 ### Überblick
-Das Client-Server-Modell verwendet einen zentralisierten Server zur Weiterleitung von Video-Streams von Spielern zu Zuschauern. Dies schafft eine klare Trennung zwischen Content-Erstellern (Spielern) und Content-Konsumenten (Zuschauern).
+Das Client-Server-Modell verwendet einen zentralisierten Server zur Weiterleitung von Video-Streams von Playern zu Viewern. Dies schafft eine klare Trennung zwischen Content-Erstellern (Playern) und Content-Konsumenten (Viewern).
 
 ### Komponenten
 
 #### 1. ClientServer-Server (`/clientserver-server/` - Port 3000)
 **Technologie**: Node.js + Socket.IO + @koush/wrtc + WebRTC
-**Rolle**: Zentraler WebRTC-Relay-Hub und Spieler-Status-Management
+**Rolle**: Zentraler WebRTC-Relay-Hub und Player-Status-Management
 
 **Hauptverantwortlichkeiten**:
-- Spieler/Zuschauer-Registrierung und Lebenszyklus-Management
+- Player/Viewer-Registrierung und Lebenszyklus-Management
 - Server-seitige WebRTC-Peer-Verbindungen mit allen Clients
-- Video-Stream-Weiterleitung von Spielern zu Zuschauern über Server
-- Spieler-Status-Synchronisation (Position, Namensänderungen)
+- Video-Stream-Weiterleitung von Playern zu Viewern über Server
+- Player-Status-Synchronisation (Position, Namensänderungen)
 - Stream-Verfügbarkeits-Benachrichtigungen
 - Gesundheitsüberwachungs-Endpunkt (`/health`)
 
 **Verbindungsmuster**: Echte WebRTC-Stern-Topologie - O(N) Verbindungen gesamt
 ```
-Spieler 1 ←WebRTC→ ┐
-Spieler 2 ←WebRTC→ ┤
-Spieler 3 ←WebRTC→ ┼─ SERVER ─┬─ WebRTC→ Zuschauer 1
-...               │          ├─ WebRTC→ Zuschauer 2  
-Spieler N ←WebRTC→ ┘          └─ WebRTC→ Zuschauer M
+Player 1 ←WebRTC→ ┐
+Player 2 ←WebRTC→ ┤
+Player 3 ←WebRTC→ ┼─ SERVER ─┬─ WebRTC→ Viewer 1
+...               │          ├─ WebRTC→ Viewer 2  
+Player N ←WebRTC→ ┘          └─ WebRTC→ Viewer M
 ```
 
 **WebRTC-Ablauf**:
-1. Spieler registrieren sich und erstellen WebRTC-Verbindung zum Server
-2. Spieler senden Video-Streams direkt an Server via WebRTC
-3. Zuschauer registrieren sich und erstellen WebRTC-Verbindung zum Server
-4. Server leitet Video-Streams von Spielern zu Zuschauern via WebRTC weiter
-5. Keine direkten Verbindungen zwischen Spielern und Zuschauern
+1. Player registrieren sich und erstellen WebRTC-Verbindung zum Server
+2. Player senden Video-Streams direkt an Server via WebRTC
+3. Viewer registrieren sich und erstellen WebRTC-Verbindung zum Server
+4. Server leitet Video-Streams von Playern zu Viewern via WebRTC weiter
+5. Keine direkten Verbindungen zwischen Playern und Viewern
 
 #### 2. ClientServer-Client (`/client/src/pages/ClientServerClientPage.tsx`)
 **Technologie**: React + A-Frame + WebRTC + Socket.IO
-**Rolle**: VR-Spieler-Schnittstelle, die VR-Szenen erfasst und nur an Server überträgt
+**Rolle**: VR-Player-Schnittstelle, die VR-Szenen erfasst und nur an Server überträgt
 
 **Hauptfunktionen**:
 - A-Frame VR-Szenen-Rendering mit Kamera-Steuerung
 - Canvas-Erfassung mit `HTMLCanvasElement.captureStream(30)`
 - Einzelne WebRTC-MediaStream-Übertragung nur zum Server
-- Spieler-Status-Management (Position, Name)
+- Player-Status-Management (Position, Name)
 - Server-vermittelte WebRTC-Verbindungseinrichtung
 
 **Video-Pipeline**:
@@ -64,15 +64,15 @@ A-Frame-Szene → WebGL-Canvas → captureStream() → WebRTC-MediaStream → Se
 
 #### 3. ClientServer-Video (`/client/src/pages/ClientServerVideoPage.tsx`)
 **Technologie**: React + WebRTC + Socket.IO
-**Rolle**: Zuschauer-Schnittstelle zum Ansehen server-weitergeleiteter Spieler-Streams
+**Rolle**: Viewer-Schnittstelle zum Ansehen server-weitergeleiteter Player-Streams
 
 **Hauptfunktionen**:
 - Empfängt WebRTC-MediaStreams nur vom Server
-- Native HTML5 `<video>`-Element-Anzeige mit Spieler-Identifikation
-- Stream-Metadaten-Verfolgung (ordnet Stream-IDs Spielernamen zu)
+- Native HTML5 `<video>`-Element-Anzeige mit Player-Identifikation
+- Stream-Metadaten-Verfolgung (ordnet Stream-IDs Playernamen zu)
 - Echtzeit-Bandbreiten-Überwachung
-- Spielerlisten-Management und Stream-Verfügbarkeits-Verfolgung
-- Mehrere gleichzeitige Video-Streams von verschiedenen Spielern
+- Playerlisten-Management und Stream-Verfügbarkeits-Verfolgung
+- Mehrere gleichzeitige Video-Streams von verschiedenen Playern
 
 ---
 
@@ -105,29 +105,29 @@ Client D ←--→ Client C
 
 #### 2. P2P-Client (`/client/src/pages/P2PClientPage.tsx`)
 **Technologie**: React + A-Frame + WebRTC-DataChannels + MediaStreams
-**Rolle**: Interaktiver VR-Spieler, der sowohl sendet als auch empfängt
+**Rolle**: Interaktiver VR-Player, der sowohl sendet als auch empfängt
 
 **Hauptfunktionen**:
-- A-Frame VR-Szene mit Spieler-Avataren
+- A-Frame VR-Szene mit Player-Avataren
 - Intelligentes Video-Streaming mit verzögerter Track-Addition
-- WebRTC-DataChannels für Spieler-Status-Synchronisation
+- WebRTC-DataChannels für Player-Status-Synchronisation
 - Peer-Verbindungs-Management mit eleganter Renegotiation
 - Erweiterte Peer-Typ-Erkennung und Bandbreiten-Optimierung
 
 **Bandbreiten-Optimierung**:
 - ClientHello-Protokoll für explizite Peer-Typ-Identifikation
-- Clients (senden Spielerdaten) vs. Zuschauer (empfangen nur Video)
+- Clients (senden Playerdaten) vs. Viewer (empfangen nur Video)
 - Dynamisches Track-Management basierend auf Peer-Authentifizierung
-- Video-Streams nur zu authentifizierten Zuschauern
+- Video-Streams nur zu authentifizierten Viewern
 
 #### 3. P2P-Video (`/client/src/pages/P2PVideoPage.tsx`)
 **Technologie**: React + WebRTC
-**Rolle**: Dedizierter Zuschauer für P2P-Streams
+**Rolle**: Dedizierter Viewer für P2P-Streams
 
 **Hauptfunktionen**:
-- Verbindet sich als Nur-Zuschauer-Teilnehmer zum P2P-Mesh
-- Empfängt Video-Streams von allen aktiven Spielern zuverlässig
-- Spieler-Status-Visualisierung und Verbindungsüberwachung
+- Verbindet sich als Nur-Viewer-Teilnehmer zum P2P-Mesh
+- Empfängt Video-Streams von allen aktiven Playern zuverlässig
+- Player-Status-Visualisierung und Verbindungsüberwachung
 
 ---
 
@@ -172,22 +172,22 @@ Client D ←--→ Client C
 ### Detaillierte Stream-Flow-Analyse
 
 #### Client-Server: Server-zentrierte Skalierung
-**Stream-Multiplikations-Muster**: N Spieler × M Zuschauer = N×M Gesamt-Streams durch Server
+**Stream-Multiplikations-Muster**: N Player × M Viewer = N×M Gesamt-Streams durch Server
 
-**Beispiel mit 3 Spielern, 2 Zuschauern**:
+**Beispiel mit 3 Playern, 2 Viewern**:
 ```
-Spieler 1 ──1 Stream──┐
-Spieler 2 ──1 Stream──┼─ SERVER ─┬─ 3 Streams─→ Zuschauer 1
-Spieler 3 ──1 Stream──┘          └─ 3 Streams─→ Zuschauer 2
+Player 1 ──1 Stream──┐
+Player 2 ──1 Stream──┼─ SERVER ─┬─ 3 Streams─→ Viewer 1
+Player 3 ──1 Stream──┘          └─ 3 Streams─→ Viewer 2
 
 Server-Last: 3 Streams REIN, 6 Streams RAUS
-Client-Last: Jeder Client = 1 Verbindung, jeder Zuschauer = 1 Verbindung
+Client-Last: Jeder Client = 1 Verbindung, jeder Viewer = 1 Verbindung
 ```
 
 **Skalierungscharakteristika**:
-- **Server-Bandbreite**: Wächst als P×V (Spieler × Zuschauer)
-- **Client-Bandbreite**: Konstant (1 Upload-Stream pro Spieler)
-- **Zuschauer-Bandbreite**: Wächst linear mit Spielern (empfängt P Streams)
+- **Server-Bandbreite**: Wächst als P×V (Player × Viewer)
+- **Client-Bandbreite**: Konstant (1 Upload-Stream pro Player)
+- **Viewer-Bandbreite**: Wächst linear mit Playern (empfängt P Streams)
 - **CPU-Last**: Konzentriert auf Server für WebRTC-Verarbeitung
 
 #### P2P: Mesh-Netzwerk-Skalierung
@@ -229,20 +229,20 @@ const videoTrack = stream.getVideoTracks()[0] // Video-Track extrahieren
 
 **Vorher** (Socket.IO-basiert):
 ```typescript
-Client → ImageCapture/Socket.IO → Server → Socket.IO → Zuschauer
+Client → ImageCapture/Socket.IO → Server → Socket.IO → Viewer
 ```
 
 **Nachher** (WebRTC-Stern):
 ```typescript
-Client ──WebRTC-MediaStream──→ Server ──WebRTC-MediaStream──→ Zuschauer
+Client ──WebRTC-MediaStream──→ Server ──WebRTC-MediaStream──→ Viewer
 ```
 
 **Implementierung**:
 - Server-seitiges WebRTC mit @koush/wrtc-Paket
 - Jeder Client hat genau eine WebRTC-Verbindung zum Server
-- Server leitet Video-Streams zwischen Spielern und Zuschauern weiter
-- Stream-Metadaten-System für Spieler-Identifikation
-- Null direkte Client-zu-Zuschauer-Verbindungen
+- Server leitet Video-Streams zwischen Playern und Viewern weiter
+- Stream-Metadaten-System für Player-Identifikation
+- Null direkte Client-zu-Viewer-Verbindungen
 
 ### P2P-Bandbreiten-Optimierungs-Herausforderung
 **Problem**: P2P-Clients sendeten Video-Streams an alle verbundenen Peers, einschließlich anderer Clients, die sie nicht benötigen.
@@ -258,7 +258,7 @@ type ChannelMessage =
 switch (msg.type) {
     case "clientHello":
         if (msg.clientType === "p2p-viewer") {
-            // Video-Tracks nur zu Zuschauern hinzufügen
+            // Video-Tracks nur zu Viewern hinzufügen
             canvasStreamRef.current.getTracks().forEach(track => {
                 pc.addTrack(track, canvasStreamRef.current!)
             })
@@ -270,7 +270,7 @@ switch (msg.type) {
 **Auswirkung**:
 - **Bandbreiten-Reduktion**: ~67% Reduktion der Video-Bandbreite für typische Szenarien
 - **Verbindungs-Stabilität**: 100% Verbindungserfolgsrate in Load-Tests
-- **Zuschauer-Zuverlässigkeit**: Alle Zuschauer empfangen Video-Streams konsistent
+- **Viewer-Zuverlässigkeit**: Alle Viewer empfangen Video-Streams konsistent
 
 ### Load-Testing-Metriken-Herausforderung
 **Problem**: Bedarf an umfassenden server-seitigen Performance-Daten und zuverlässigen Client-Metriken.

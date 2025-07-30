@@ -53,7 +53,7 @@ launch_args = [
 
 **Problem 2: Seitenbereitschafts-Erkennung**
 - Issue: VR-Seiten haben komplexe Initialisierung mit WebSocket-Verbindungen und WebGL-Setup
-- Lösung: Implementierung adaptiver Warte-Strategien basierend auf Seitentyp (Spieler vs. Zuschauer) mit Fallback-Mechanismen
+- Lösung: Implementierung adaptiver Warte-Strategien basierend auf Seitentyp (Player vs. Viewer) mit Fallback-Mechanismen
 
 **Problem 3: Metriken-Sammlung von Live-Seiten**
 - Issue: Extraktion zuverlässiger Performance-Daten von JavaScript VR-Anwendungen bei gleichzeitiger Vermeidung unzuverlässiger simulierter Metriken
@@ -85,7 +85,7 @@ POST /metrics/stop?sessionId=uuid -> { complete metrics data }
 - **Nur zuverlässige Metriken**: WebRTC-Bandbreite via getStats(), Server-Speicher via process.memoryUsage(), Verbindungszählungen
 - **Client-Server-spezifisch**: WebRTC-Stern-Topologie mit server-seitiger Video-Relay-Bandbreiten-Verfolgung
 - **P2P-spezifisch**: Direkte Peer-to-Peer-Bandbreiten-Messung zwischen Browser-Instanzen
-- **Stream-Multiplikations-Verfolgung**: Berechnung P×V-Faktor wobei P=Spieler, V=Zuschauer
+- **Stream-Multiplikations-Verfolgung**: Berechnung P×V-Faktor wobei P=Player, V=Viewer
 - **Ausgeschlossene unzuverlässige Daten**: Keine simulierte Latenz, Frame-Rate oder CPU-Metriken, die nicht genau gemessen werden können
 
 ### 4. Datenmodelle (`src/models.py`)
@@ -181,12 +181,12 @@ def calculate_comparison(self):
 
 Das Framework umfasst forschungsoptimierte Szenarien, die für umfassenden Architektur-Vergleich entwickelt wurden:
 
-| Szenario | Spieler | Zuschauer | Dauer | Forschungszweck |
+| Szenario | Player | Viewer | Dauer | Forschungszweck |
 |----------|---------|-----------|--------|-----------------|
 | `minimal_test` | 1 | 1 | 30s | Schnelle Validierung und Rauchtest |
 | `basic_comparison` | 2 | 1 | 60s | P2P vs Client-Server Basis-Vergleich |
 | `small_group` | 2 | 2 | 90s | Gleiche Teilnehmer-Szenario |
-| `medium_group` | 3 | 2 | 120s | Spieler-lastige Arbeitslast-Analyse |
+| `medium_group` | 3 | 2 | 120s | Player-lastige Arbeitslast-Analyse |
 | `viewer_heavy` | 2 | 3 | 120s | Broadcasting-Effizienz-Tests |
 | `balanced_load` | 3 | 3 | 150s | Symmetrische Lastverteilung |
 | `player_heavy` | 4 | 2 | 150s | Hohe Content-Erstellungs-Last |
@@ -257,8 +257,8 @@ Die komplette Architektur-Vergleichstestsuite wurde durchgeführt und lieferte *
 #### 1. Dramatische Skalierungsunterschiede
 
 **P2P-Architektur zeigt exponentielles Bandbreitenwachstum**:
-- Minimal (1 Spieler, 1 Zuschauer): 11.57 Mbps
-- Maximal (5 Spieler, 3 Zuschauer): 1452.84 Mbps
+- Minimal (1 Player, 1 Viewer): 11.57 Mbps
+- Maximal (5 Player, 3 Viewer): 1452.84 Mbps
 - Steigerung: 11.485% zwischen minimaler und maximaler Konfiguration
 
 **Client-Server-Architektur zeigt konstante Performance**:
@@ -284,9 +284,9 @@ Alle Architektur-Vergleiche zeigen:
 #### 4. Broadcasting-Effizienz-Analyse
 
 Client-Server-Architektur zeigt deutliche Überlegenheit in viewer-lastigen Szenarien:
-- `viewer_heavy` (2 Spieler, 3 Zuschauer): P2P 473.84 Mbps vs Client-Server 18.51 Mbps
+- `viewer_heavy` (2 Player, 3 Viewer): P2P 473.84 Mbps vs Client-Server 18.51 Mbps
 - Effizienzfaktor: 2460% bessere Bandbreitennutzung durch Server-Relay
-- Konstante Performance unabhängig von Zuschauer-zu-Spieler-Verhältnis
+- Konstante Performance unabhängig von Viewer-zu-Player-Verhältnis
 
 ### Methodische Validität
 
