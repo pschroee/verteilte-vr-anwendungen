@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState, useRef } from "react"
 import io from "socket.io-client"
 import type { Players } from "../types"

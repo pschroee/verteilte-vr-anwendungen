@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState, useRef, useMemo, useCallback, type Dispatch, type SetStateAction } from "react"
 import io from "socket.io-client"
 import type { PlayerState, Players } from "../types"
@@ -22,7 +23,6 @@ type ChannelMessage =
 interface SignalPayload {
     from: string
     to: string
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     signal: any
 }
 
@@ -33,7 +33,6 @@ export default function P2PClientPage() {
     // Refs für alle PeerConnections und DataChannels
     const peersRef = useRef<Record<string, RTCPeerConnection>>({})
     const dataChannelsRef = useRef<Record<string, RTCDataChannel>>({})
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const socketRef = useRef<any>(null)
     // Queue for ICE candidates that arrive before remote description is set
     const iceCandidateQueues = useRef<Record<string, RTCIceCandidateInit[]>>({})

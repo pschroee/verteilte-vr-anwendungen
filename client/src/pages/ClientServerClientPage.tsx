@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState, useRef, useMemo, useCallback } from "react"
 import io from "socket.io-client"
 import type { Players } from "../types"
@@ -70,8 +71,8 @@ export default function ClientServerClientPage() {
                             // Expose WebRTC stats to window for load testing
                             ;(window as any).webrtcStats = {
                                 connectionState: pc.connectionState,
-                                videoDataBytes: outboundVideoStats?.bytesSent || 0,
-                                videoFrames: outboundVideoStats?.framesSent || 0,
+                                videoDataBytes: (outboundVideoStats as any)?.bytesSent || 0,
+                                videoFrames: (outboundVideoStats as any)?.framesSent || 0,
                                 timestamp: Date.now()
                             }
                             
@@ -79,7 +80,7 @@ export default function ClientServerClientPage() {
                             if (outboundVideoStats) {
                                 ;(window as any).bandwidthMetrics = {
                                     video: {
-                                        bitrate: outboundVideoStats.bytesSent * 8, // Convert to bits
+                                        bitrate: (outboundVideoStats as any).bytesSent * 8, // Convert to bits
                                         timestamp: Date.now()
                                     }
                                 }
@@ -441,6 +442,7 @@ export default function ClientServerClientPage() {
             
             sock.disconnect()
         }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [createServerConnection])
 
     // Canvas setup effect with MutationObserver like P2P does
