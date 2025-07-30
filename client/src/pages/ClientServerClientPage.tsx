@@ -238,6 +238,14 @@ export default function ClientServerClientPage() {
         socketRef.current.emit("playerState", { name: newName })
     }, [myName, myId])
 
+    // Handle rename function for UiPanel
+    const handleRename = useCallback((nameInput: string, setNameInput: React.Dispatch<React.SetStateAction<string>>) => {
+        if (nameInput.trim()) {
+            handleNameChange(nameInput.trim())
+            setNameInput("")
+        }
+    }, [handleNameChange])
+
     // Main effect for server connection and setup
     useEffect(() => {
         const sock = io("http://localhost:3000")
@@ -518,10 +526,9 @@ export default function ClientServerClientPage() {
     return (
         <div>
             <UiPanel 
-                connectionStatus={connectionStatus}
+                handleRename={handleRename}
                 players={players}
                 myId={myId}
-                onNameChange={handleNameChange}
             />
             
             <VrScene 
