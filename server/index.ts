@@ -233,26 +233,21 @@ io.on("connection", (socket) => {
         // Send current players to the viewer
         socket.emit("currentPlayers", Object.values(players))
         
-        // Notify viewer about existing active streams and trigger connections
+        // For client-server architecture, viewer should connect to server, not players
+        // Just notify about available streams
         activeStreams.forEach(playerId => {
             if (players[playerId]) {
-                console.log(`📺 Notified new viewer about existing stream: ${players[playerId].name}`)
+                console.log(`📺 Notifying viewer about existing stream: ${players[playerId].name}`)
                 socket.emit("webrtc-stream-available", {
                     playerId: playerId,
                     playerName: players[playerId].name
                 })
-                
-                // Trigger the player to create a connection to this viewer
-                const playerSocket = io.sockets.sockets.get(playerId)
-                if (playerSocket) {
-                    playerSocket.emit("viewer-request-stream", { viewerId: socket.id })
-                    console.log(`🔗 Requested player ${players[playerId].name} to connect to viewer ${socket.id}`)
-                }
             }
         })
         
         console.log(`👁️ Viewer registered: ${socket.id}`)
         console.log(`👥 Total players: ${Object.keys(players).length}, viewers: ${viewers.size}`)
+        console.log(`📊 Server has ${serverMediaStreams.size} media streams ready for relay`)
     })
 
     socket.on("playerMovement", (pos) => {
@@ -298,7 +293,7 @@ io.on("connection", (socket) => {
                 console.log(`⚠️ Server doesn't have media stream from player ${players[socket.id].name} yet`)
             }
             
-            // Notify all viewers about the new WebRTC stream and trigger viewer requests
+            // Notify all viewers about the new WebRTC stream
             viewers.forEach(viewerId => {
                 const viewerSocket = io.sockets.sockets.get(viewerId)
                 if (viewerSocket) {
@@ -307,9 +302,7 @@ io.on("connection", (socket) => {
                         playerId: socket.id,
                         playerName: players[socket.id].name
                     })
-                    
-                    // Trigger viewer to request stream connection
-                    socket.emit("viewer-request-stream", { viewerId })
+                    console.log(`📢 Notified viewer ${viewerId} about new stream from ${players[socket.id].name}`)
                 }
             })
         }

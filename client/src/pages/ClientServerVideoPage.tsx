@@ -119,7 +119,7 @@ export default function ClientServerVideoPage() {
         })
 
         // NEW: Create WebRTC connection to server to receive video
-        const createServerConnection = async () => {
+        const createServerConnection = async (socket: SocketIOClient.Socket) => {
             // Check if connection already exists
             if (serverConnectionRef.current) {
                 console.log('⚠️ Server connection already exists, skipping creation')
@@ -169,7 +169,7 @@ export default function ClientServerVideoPage() {
             // Handle ICE candidates
             serverConnection.onicecandidate = (event) => {
                 if (event.candidate) {
-                    sock.emit('webrtc-ice-candidate-to-server', {
+                    socket.emit('webrtc-ice-candidate-to-server', {
                         candidate: event.candidate
                     })
                 }
@@ -184,8 +184,9 @@ export default function ClientServerVideoPage() {
             const offer = await serverConnection.createOffer()
             await serverConnection.setLocalDescription(offer)
             
-            console.log(`📤 Sending WebRTC offer to server as viewer`)
-            sock.emit('webrtc-offer-to-server', {
+            console.log(`📤 Sending WebRTC offer to server as viewer (socket connected: ${socket.connected})`)
+            console.log(`🔍 Socket ID: ${socket.id}`)
+            socket.emit('webrtc-offer-to-server', {
                 offer: offer,
                 role: 'viewer'
             })
@@ -231,7 +232,10 @@ export default function ClientServerVideoPage() {
 
         // Create server connection when viewer registers
         setTimeout(() => {
-            createServerConnection().catch(console.error)
+            console.log(`⏰ Timeout triggered, calling createServerConnection...`)
+            createServerConnection(sock).catch(err => {
+                console.error(`❌ Error creating server connection:`, err)
+            })
         }, 2000) // Give time for registration
 
         // Handle stream available notifications from server
