@@ -5,13 +5,18 @@ import { randomUUID } from "crypto"
 // Metrics collection system
 interface MetricsData {
     timestamp: number
-    connectedPeers: number
+    connectedPlayers: number
+    connectedViewers: number
+    activeStreams: number
     totalConnections: number
     totalDisconnections: number
     signalMessages: number
+    videoFrames: number
+    webrtcConnections: number
     bandwidth: {
         bytesIn: number
         bytesOut: number
+        videoDataBytes: number
     }
     serverUptime: number
 }
@@ -23,20 +28,42 @@ interface MetricsSession {
     data: MetricsData[]
 }
 
+// Client management
+interface ClientInfo {
+    id: string
+    type: 'player' | 'viewer'
+    socket: Socket
+    name?: string
+    hasVideoStream?: boolean
+}
+
 let totalConnections = 0
 let totalDisconnections = 0
 let signalMessages = 0
+let videoFrames = 0
+let webrtcConnections = 0
 let bytesIn = 0
 let bytesOut = 0
+let videoDataBytes = 0
 const serverStartTime = Date.now()
 const activeSessions = new Map<string, MetricsSession>()
+
+// Client registries
+const players = new Map<string, ClientInfo>()
+const viewers = new Map<string, ClientInfo>()
+const allClients = new Map<string, ClientInfo>()
 
 const httpServer = http.createServer((req, res) => {
     const url = new URL(req.url || '', `http://${req.headers.host}`)
     
     if (url.pathname === '/health') {
         res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ status: 'ok', peers: connectedPeers.length }))
+        res.end(JSON.stringify({ 
+            status: 'ok', 
+            players: players.size, 
+            viewers: viewers.size,
+            totalClients: allClients.size
+        }))
     } else if (url.pathname === '/metrics/start' && req.method === 'POST') {
         const sessionId = randomUUID()
         const session: MetricsSession = {
@@ -86,20 +113,23 @@ const io = new IOServer(httpServer, {
     cors: { origin: "*" },
 })
 
-// Liste aller aktuell verbundener Socket-IDs
-const connectedPeers: string[] = []
 
 // Helper function to collect metrics
 function collectMetrics(): MetricsData {
     return {
         timestamp: Date.now(),
-        connectedPeers: connectedPeers.length,
+        connectedPlayers: players.size,
+        connectedViewers: viewers.size,
+        activeStreams: Array.from(players.values()).filter(p => p.hasVideoStream).length,
         totalConnections,
         totalDisconnections,
         signalMessages,
+        videoFrames,
+        webrtcConnections,
         bandwidth: {
             bytesIn,
-            bytesOut
+            bytesOut,
+            videoDataBytes
         },
         serverUptime: Date.now() - serverStartTime
     }
@@ -115,48 +145,241 @@ setInterval(() => {
 }, 1000) // Collect every second
 
 io.on("connection", (socket: Socket) => {
-    const newId = socket.id
-    console.log(`▶️ Client verbunden: ${newId}`)
+    const clientId = socket.id
+    console.log(`▶️ Client connected: ${clientId}`)
     totalConnections++
 
-    // 1) Sage dem neuen Socket, welche Peers schon da sind (ohne ihn selbst)
-    const existing = connectedPeers.slice()
-    if (existing.length > 0) {
-        socket.emit("existingPeers", existing)
-        bytesOut += JSON.stringify(existing).length
+    // Register client in general registry
+    const clientInfo: ClientInfo = {
+        id: clientId,
+        type: 'player', // Default, will be updated on registration
+        socket: socket
     }
+    allClients.set(clientId, clientInfo)
 
-    // 2) Füge den neuen Socket zu connectedPeers hinzu
-    connectedPeers.push(newId)
-
-    // 3) Sage allen anderen (broadcast), dass 'newId' beigetreten ist
-    socket.broadcast.emit("peer-joined", newId)
-    bytesOut += newId.length * (connectedPeers.length - 1)
-
-    // 4) Weiterleiten aller WebRTC-Signalisierungsdaten
-    socket.on("signal", (payload: { from: string; to: string; signal: any }) => {
-        const { from, to, signal } = payload
-        io.to(to).emit("signal", { from, signal })
-        signalMessages++
+    // Handle player registration
+    socket.on("registerAsPlayer", (data: { name?: string }) => {
+        console.log(`🎮 Registering player: ${clientId}`, data?.name || 'Anonymous')
         
-        const messageSize = JSON.stringify(payload).length
-        bytesIn += messageSize
-        bytesOut += JSON.stringify({ from, signal }).length
+        clientInfo.type = 'player'
+        clientInfo.name = data?.name || `Player-${clientId.substring(0, 8)}`
+        players.set(clientId, clientInfo)
+        
+        // Notify all viewers about new player availability
+        const playerList = Array.from(players.values()).map(p => ({
+            id: p.id,
+            name: p.name,
+            hasVideoStream: p.hasVideoStream || false
+        }))
+        
+        viewers.forEach(viewer => {
+            viewer.socket.emit("playersUpdate", playerList)
+        })
+        
+        // Send other players to the new player (so players can see each other)
+        const otherPlayers = Array.from(players.values())
+            .filter(p => p.id !== clientId)
+            .map(p => ({
+                id: p.id,
+                name: p.name,
+                position: { x: 0, y: 1.6, z: 0 } // Default position
+            }))
+        
+        if (otherPlayers.length > 0) {
+            socket.emit("otherPlayers", otherPlayers)
+        }
+        
+        // Tell existing players about the new player
+        players.forEach(existingPlayer => {
+            if (existingPlayer.id !== clientId) {
+                existingPlayer.socket.emit("newPlayer", {
+                    id: clientId,
+                    name: clientInfo.name,
+                    position: { x: 0, y: 1.6, z: 0 }
+                })
+            }
+        })
+        
+        socket.emit("playerRegistered", { playerId: clientId, name: clientInfo.name })
+        bytesOut += JSON.stringify(playerList).length * viewers.size
     })
 
-    // 5) Beim Disconnect: entferne aus connectedPeers + sende 'peer-left'
+    // Handle viewer registration
+    socket.on("registerAsViewer", () => {
+        console.log(`👀 Registering viewer: ${clientId}`)
+        
+        clientInfo.type = 'viewer'
+        viewers.set(clientId, clientInfo)
+        
+        // Send current player list to the new viewer
+        const playerList = Array.from(players.values()).map(p => ({
+            id: p.id,
+            name: p.name,
+            hasVideoStream: p.hasVideoStream || false
+        }))
+        
+        socket.emit("viewerRegistered", { viewerId: clientId })
+        socket.emit("playersUpdate", playerList)
+        bytesOut += JSON.stringify(playerList).length
+    })
+
+    // Handle video stream start notification from players
+    socket.on("videoStreamStart", () => {
+        const player = players.get(clientId)
+        if (player) {
+            console.log(`📹 Player ${clientId} started video stream`)
+            player.hasVideoStream = true
+            
+            // Notify all viewers about stream availability
+            const playerList = Array.from(players.values()).map(p => ({
+                id: p.id,
+                name: p.name,
+                hasVideoStream: p.hasVideoStream || false
+            }))
+            
+            viewers.forEach(viewer => {
+                viewer.socket.emit("playersUpdate", playerList)
+            })
+            bytesOut += JSON.stringify(playerList).length * viewers.size
+        }
+    })
+
+    // Handle video stream stop notification from players
+    socket.on("videoStreamStop", () => {
+        const player = players.get(clientId)
+        if (player) {
+            console.log(`📹 Player ${clientId} stopped video stream`)
+            player.hasVideoStream = false
+            
+            // Notify all viewers about stream unavailability
+            const playerList = Array.from(players.values()).map(p => ({
+                id: p.id,
+                name: p.name,
+                hasVideoStream: p.hasVideoStream || false
+            }))
+            
+            viewers.forEach(viewer => {
+                viewer.socket.emit("playersUpdate", playerList)
+            })
+            bytesOut += JSON.stringify(playerList).length * viewers.size
+        }
+    })
+
+    // Handle viewer requesting stream from specific player
+    socket.on("requestStream", (data: { playerId: string }) => {
+        const { playerId } = data
+        const player = players.get(playerId)
+        const viewer = viewers.get(clientId)
+        
+        if (player && viewer) {
+            console.log(`📺 Viewer ${clientId} requesting stream from player ${playerId}`)
+            
+            // Notify player that a viewer wants their stream
+            player.socket.emit("viewer-request-stream", {
+                viewerId: clientId,
+                viewerInfo: { id: clientId }
+            })
+            bytesOut += JSON.stringify({ viewerId: clientId }).length
+        }
+    })
+
+    // Handle WebRTC signaling between players and viewers
+    socket.on("signal", (payload: { to: string; signal: any; type?: 'offer' | 'answer' | 'ice' }) => {
+        const { to, signal, type } = payload
+        const targetSocket = allClients.get(to)
+        
+        if (targetSocket) {
+            console.log(`🔄 Relaying ${type || 'signal'} from ${clientId} to ${to}`)
+            targetSocket.socket.emit("signal", {
+                from: clientId,
+                signal: signal,
+                type: type
+            })
+            signalMessages++
+            webrtcConnections = Math.max(webrtcConnections, players.size * viewers.size)
+            
+            const messageSize = JSON.stringify(payload).length
+            bytesIn += messageSize
+            bytesOut += JSON.stringify({ from: clientId, signal }).length
+        } else {
+            console.warn(`⚠️ Target client ${to} not found for signal relay`)
+        }
+    })
+
+    // Handle player state updates (position, name changes)
+    socket.on("playerState", (data: { position?: any; name?: string }) => {
+        const player = players.get(clientId)
+        if (player) {
+            if (data.name && data.name !== player.name) {
+                player.name = data.name
+                console.log(`📝 Player ${clientId} changed name to: ${data.name}`)
+            }
+            
+            // Broadcast state update to all viewers
+            viewers.forEach(viewer => {
+                viewer.socket.emit("playerStateUpdate", {
+                    playerId: clientId,
+                    playerName: player.name,
+                    ...data
+                })
+            })
+            
+            // IMPORTANT: Also broadcast to other players so they can see each other move
+            players.forEach(otherPlayer => {
+                if (otherPlayer.id !== clientId) {
+                    otherPlayer.socket.emit("playerStateUpdate", {
+                        playerId: clientId,
+                        playerName: player.name,
+                        ...data
+                    })
+                }
+            })
+            
+            bytesOut += JSON.stringify(data).length * (viewers.size + players.size - 1)
+        }
+    })
+
+    // Handle video frame data (for metrics)
+    socket.on("videoFrame", () => {
+        videoFrames++
+        videoDataBytes += 1024 // Estimate frame size
+    })
+
+    // Handle disconnect
     socket.on("disconnect", () => {
-        console.log(`❌ Client getrennt: ${newId}`)
+        console.log(`❌ Client disconnected: ${clientId}`)
         totalDisconnections++
         
-        const idx = connectedPeers.indexOf(newId)
-        if (idx !== -1) connectedPeers.splice(idx, 1)
-        socket.broadcast.emit("peer-left", newId)
-        bytesOut += newId.length * connectedPeers.length
+        const client = allClients.get(clientId)
+        if (client) {
+            if (client.type === 'player') {
+                players.delete(clientId)
+                console.log(`🎮 Player ${clientId} removed`)
+                
+                // Notify all viewers about player removal
+                const playerList = Array.from(players.values()).map(p => ({
+                    id: p.id,
+                    name: p.name,
+                    hasVideoStream: p.hasVideoStream || false
+                }))
+                
+                viewers.forEach(viewer => {
+                    viewer.socket.emit("playersUpdate", playerList)
+                    viewer.socket.emit("playerDisconnected", { playerId: clientId })
+                })
+                bytesOut += JSON.stringify(playerList).length * viewers.size
+                
+            } else if (client.type === 'viewer') {
+                viewers.delete(clientId)
+                console.log(`👀 Viewer ${clientId} removed`)
+            }
+            
+            allClients.delete(clientId)
+        }
     })
 })
 
 const PORT = 3000
 httpServer.listen(PORT, () => {
-    console.log(`🚀 Signalisierungs-Server läuft auf Port ${PORT}`)
+    console.log(`🚀 ClientServer relay server running on port ${PORT}`)
 })

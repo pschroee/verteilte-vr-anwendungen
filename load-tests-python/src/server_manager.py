@@ -43,7 +43,7 @@ class ServerManager:
             },
             'clientserver-server': {
                 'name': 'Client-Server Relay',
-                'cwd': project_root / 'server',
+                'cwd': project_root / 'clientserver-server',
                 'command': ['npm', 'start'],
                 'port': 3000,
                 'health_url': 'http://localhost:3000/health',

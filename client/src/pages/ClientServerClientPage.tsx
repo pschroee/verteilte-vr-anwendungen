@@ -1,47 +1,41 @@
-import { useEffect, useState, useRef, useMemo, useCallback, type Dispatch, type SetStateAction } from "react"
+import { useEffect, useState, useRef, useMemo, useCallback } from "react"
 import io from "socket.io-client"
 import type { PlayerState, Players } from "../types"
 import UiPanel from "../components/UiPanel"
 import VrScene from "../components/VrScene"
 
-// A) Interface für A-Frame-Kamera
+// Interface for A-Frame camera
 interface CameraElement {
     getAttribute: <T extends { x: number; y: number; z: number }>(name: string) => T | null
 }
 
-// B) Channel-Nachrichten-Typen
-type ChannelMessage =
-    | { type: "clientHello"; clientType: "p2p-client" | "p2p-viewer" }
-    | { type: "fullState"; players: Players }
-    | { type: "newPlayer"; player: PlayerState }
-    | { type: "playerMoved"; id: string; position: PlayerState["position"] }
-    | { type: "playerNameChange"; id: string; name: string }
-    | { type: "playerDisconnected"; id: string }
-
-// C) Payload-Typ für WebRTC-Signaling
+// WebRTC signaling payload
 interface SignalPayload {
     from: string
     to: string
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     signal: any
+    type?: 'offer' | 'answer' | 'ice'
 }
 
 export default function ClientServerClientPage() {
     const [myId, setMyId] = useState<string | null>(null)
+    const [myName, setMyName] = useState<string>("")
     const [players, setPlayers] = useState<Players>({})
-
-    // Refs für alle PeerConnections und DataChannels
-    const peersRef = useRef<Record<string, RTCPeerConnection>>({})
-    const dataChannelsRef = useRef<Record<string, RTCDataChannel>>({})
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const [connectionStatus, setConnectionStatus] = useState<string>("Connecting...")
+    
+    // Refs for server connection and viewer WebRTC connections
     const socketRef = useRef<any>(null)
-    // Queue for ICE candidates that arrive before remote description is set
-    const iceCandidateQueues = useRef<Record<string, RTCIceCandidateInit[]>>({})
-    // Ref to track current player ID for cleanup
-    const myIdRef = useRef<string | null>(null)
+    const viewerConnectionsRef = useRef<Record<string, RTCPeerConnection>>({})
+    const iceCandidateQueuesRef = useRef<Record<string, RTCIceCandidateInit[]>>({})
+    
+    // A-Frame and video streaming refs
+    const canvasStreamRef = useRef<MediaStream | null>(null)
+    const intervalRef = useRef<NodeJS.Timeout | null>(null)
+    
+    // Track if we've registered as a player
+    const isRegisteredRef = useRef<boolean>(false)
 
-    // ──────────────────────────────────────────────────────────────────────────
-    // 1) ICE-Konfiguration
+    // ICE configuration
     const iceConfig = useMemo<RTCConfiguration>(
         () => ({
             iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
@@ -49,865 +43,424 @@ export default function ClientServerClientPage() {
         []
     )
 
-    // ──────────────────────────────────────────────────────────────────────────
-    // 2) Hilfsfunktion: Bestimme wer der "Initiator" ist (kleinere Socket-ID)
-    const shouldInitiate = useCallback((mySocketId: string, remoteSocketId: string) => {
-        return mySocketId < remoteSocketId
-    }, [])
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // 2.5) Hilfsfunktion: Verarbeite wartende ICE Candidates
-    const processQueuedIceCandidates = useCallback(async (remoteId: string) => {
-        const pc = peersRef.current[remoteId]
-        const queue = iceCandidateQueues.current[remoteId]
+    // Helper function to process queued ICE candidates
+    const processQueuedIceCandidates = useCallback(async (viewerId: string) => {
+        const pc = viewerConnectionsRef.current[viewerId]
+        const queue = iceCandidateQueuesRef.current[viewerId]
         
         if (!pc || !queue || queue.length === 0) return
         
-        console.log(`🧊 Processing ${queue.length} queued ICE candidates for ${remoteId}`)
+        console.log(`🧊 Processing ${queue.length} queued ICE candidates for viewer ${viewerId}`)
         
         for (const candidate of queue) {
             try {
                 await pc.addIceCandidate(new RTCIceCandidate(candidate))
-                console.log(`✅ Added queued ICE candidate for ${remoteId}`)
+                console.log(`✅ Added queued ICE candidate for viewer ${viewerId}`)
             } catch (err) {
                 console.error("Error adding queued ICE candidate:", err)
             }
         }
         
         // Clear the queue
-        iceCandidateQueues.current[remoteId] = []
+        iceCandidateQueuesRef.current[viewerId] = []
     }, [])
 
-    // ──────────────────────────────────────────────────────────────────────────
-    // Track which peers have sent us player data (these are clients, not viewers)
-    const clientPeersRef = useRef<Set<string>>(new Set())
-    
-    // Track which peers have sent clientHello (only process messages from authenticated peers)
-    const authenticatedPeersRef = useRef<Set<string>>(new Set())
-    
-    // Track which peers are viewers (should receive video)
-    const viewerPeersRef = useRef<Set<string>>(new Set())
-    
-    // Track viewers that are waiting for canvas to be ready
-    const pendingViewersRef = useRef<Set<string>>(new Set())
-    
-    
-    // Helper function to add video tracks to viewer peer connections
-    const addVideoTracksToViewer = useCallback((peerId: string) => {
-        const pc = peersRef.current[peerId]
-        if (!pc) {
-            console.log(`⚠️ No peer connection found for ${peerId}`)
-            return
+    // Create WebRTC connection for a viewer
+    const createViewerConnection = useCallback((viewerId: string) => {
+        console.log(`🔗 Creating WebRTC connection for viewer: ${viewerId}`)
+        
+        const pc = new RTCPeerConnection(iceConfig)
+        viewerConnectionsRef.current[viewerId] = pc
+        
+        // Initialize ICE candidate queue
+        if (!iceCandidateQueuesRef.current[viewerId]) {
+            iceCandidateQueuesRef.current[viewerId] = []
         }
-        
-        if (!canvasStreamRef.current) {
-            console.log(`⚠️ No canvas stream available yet for ${peerId}, will add when canvas is ready`)
-            return
-        }
-        
-        console.log(`📤 Adding video tracks to viewer peer: ${peerId}`)
-        
-        // Check if we already have video senders for this peer
-        const senders = pc.getSenders()
-        const hasVideoSender = senders.some(sender => 
-            sender.track && sender.track.kind === 'video'
-        )
-        
-        if (!hasVideoSender) {
+
+        // Add video tracks if canvas stream is ready
+        if (canvasStreamRef.current) {
+            console.log(`📹 Adding video tracks to viewer connection: ${viewerId}`)
             canvasStreamRef.current.getTracks().forEach((track) => {
-                console.log(`📹 Adding ${track.kind} track to viewer connection: ${peerId}`)
                 pc.addTrack(track, canvasStreamRef.current!)
             })
-            
-            // Trigger renegotiation if the connection is already established
-            if (pc.connectionState === 'connected') {
-                console.log(`🔄 Triggering renegotiation for ${peerId} after adding video tracks`)
-                pc.createOffer()
-                    .then(offer => pc.setLocalDescription(offer))
-                    .then(() => {
-                        if (pc.localDescription && socketRef.current) {
-                            const payload = {
-                                from: socketRef.current.id,
-                                to: peerId,
-                                signal: { sdp: pc.localDescription }
-                            }
-                            socketRef.current.emit("signal", payload)
-                        }
-                    })
-                    .catch(err => console.error('Error during renegotiation:', err))
-            }
         } else {
-            console.log(`✅ Video tracks already present for viewer: ${peerId}`)
+            console.log(`⚠️ Canvas stream not ready for viewer ${viewerId}, will add tracks later`)
         }
-    }, [])
-    
-    // Helper function to remove video tracks from client peer connections
-    const removeVideoTracksFromClient = useCallback((peerId: string) => {
-        const pc = peersRef.current[peerId]
-        if (!pc || !canvasStreamRef.current) return
+
+        // Handle ICE candidates
+        pc.onicecandidate = (event) => {
+            if (event.candidate && socketRef.current) {
+                console.log(`🧊 Sending ICE candidate to viewer ${viewerId}`)
+                socketRef.current.emit("signal", {
+                    to: viewerId,
+                    signal: { candidate: event.candidate },
+                    type: 'ice'
+                })
+            }
+        }
+
+        // Handle connection state changes
+        pc.onconnectionstatechange = () => {
+            console.log(`🔌 Connection state with viewer ${viewerId}: ${pc.connectionState}`)
+            
+            if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+                console.log(`💥 Connection ${pc.connectionState} with viewer ${viewerId}, cleaning up...`)
+                delete viewerConnectionsRef.current[viewerId]
+                delete iceCandidateQueuesRef.current[viewerId]
+            }
+        }
+
+        return pc
+    }, [iceConfig])
+
+    // Add video tracks to all viewer connections
+    const addVideoTracksToAllViewers = useCallback(() => {
+        if (!canvasStreamRef.current) return
         
-        console.log(`🚫 Removing video tracks from client peer: ${peerId}`)
+        console.log(`📹 Adding video tracks to ${Object.keys(viewerConnectionsRef.current).length} viewer connections`)
         
-        // Get all senders that are sending our canvas stream tracks
-        const senders = pc.getSenders()
-        const canvasTracks = canvasStreamRef.current.getTracks()
-        
-        senders.forEach(sender => {
-            if (sender.track && canvasTracks.includes(sender.track)) {
-                console.log(`🗑️ Removing ${sender.track.kind} track from client connection`)
-                pc.removeTrack(sender)
+        Object.entries(viewerConnectionsRef.current).forEach(([viewerId, pc]) => {
+            const senders = pc.getSenders()
+            const hasVideoSender = senders.some(sender => 
+                sender.track && sender.track.kind === 'video'
+            )
+            
+            if (!hasVideoSender) {
+                canvasStreamRef.current!.getTracks().forEach((track) => {
+                    console.log(`📹 Adding ${track.kind} track to viewer ${viewerId}`)
+                    pc.addTrack(track, canvasStreamRef.current!)
+                })
             }
         })
     }, [])
 
-    // 3) DataChannel-Initialisierung
-    const setupDataChannel = useCallback((dc: RTCDataChannel, peerId: string) => {
-        dc.onopen = () => {
-            console.log("📬 DataChannel open zu Peer", peerId)
-
-            // Send clientHello to identify ourselves as a P2P client
-            const helloMsg: ChannelMessage = {
-                type: "clientHello",
-                clientType: "p2p-client"
-            }
-            if (dc.readyState === "open") {
-                console.log("👋 Sending clientHello to", peerId)
-                dc.send(JSON.stringify(helloMsg))
-            }
-
-            // Sende sofort unseren aktuellen Player-State
-            setPlayers((currentPlayers) => {
-                const myPlayerId = Object.keys(currentPlayers).find((id) => id !== peerId)
-                if (myPlayerId && currentPlayers[myPlayerId]) {
-                    const newPlayerMsg: ChannelMessage = {
-                        type: "newPlayer",
-                        player: currentPlayers[myPlayerId]!,
-                    }
-                    if (dc.readyState === "open") {
-                        console.log("📤 Sending my player info to", peerId, ":", currentPlayers[myPlayerId]!.name)
-                        dc.send(JSON.stringify(newPlayerMsg))
-                    }
-                }
-                return currentPlayers
-            })
+    // Initialize canvas stream using canvas element from DOM
+    const initializeCanvasStream = useCallback(() => {
+        console.log("🎥 initializeCanvasStream called")
+        console.log("📊 Canvas stream ref:", !!canvasStreamRef.current)
+        console.log("📊 Socket ref:", !!socketRef.current)
+        console.log("📊 Is registered:", isRegisteredRef.current)
+        
+        if (canvasStreamRef.current) {
+            console.log("⚠️ Canvas stream already exists")
+            return
         }
 
-        dc.onmessage = (ev) => {
-            try {
-                const msg: ChannelMessage = JSON.parse(ev.data)
-                if (msg.type !== "playerMoved") {
-                    console.log("📨 Received message:", msg.type, "from peer:", peerId)
-                }
-
-                switch (msg.type) {
-                    case "clientHello":
-                        console.log("👋 Received clientHello from", peerId, "type:", msg.clientType)
-                        authenticatedPeersRef.current.add(peerId)
-                        
-                        if (msg.clientType === "p2p-client") {
-                            // This peer is another P2P client, remove video tracks
-                            clientPeersRef.current.add(peerId)
-                            console.log("🚫 Peer identified as P2P client, removing video tracks")
-                            removeVideoTracksFromClient(peerId)
-                        } else if (msg.clientType === "p2p-viewer") {
-                            // This peer is a viewer, ensure they have video tracks
-                            console.log(`👀 Identified ${peerId} as p2p-viewer`)
-                            viewerPeersRef.current.add(peerId)
-                            
-                            // Actively add video tracks if canvas is ready
-                            if (canvasStreamRef.current) {
-                                const pc = peersRef.current[peerId]
-                                if (pc) {
-                                    // Check if we already have video senders for this peer
-                                    const senders = pc.getSenders()
-                                    const hasVideoSender = senders.some(sender => 
-                                        sender.track && sender.track.kind === 'video'
-                                    )
-                                    
-                                    if (!hasVideoSender) {
-                                        console.log(`📹 Adding video tracks to viewer ${peerId} after identification`)
-                                        canvasStreamRef.current.getTracks().forEach((track) => {
-                                            pc.addTrack(track, canvasStreamRef.current!)
-                                        })
-                                        
-                                        // Trigger renegotiation if the connection is already established
-                                        if (pc.connectionState === 'connected' && pc.signalingState === 'stable') {
-                                            console.log(`🔄 Triggering renegotiation for viewer ${peerId}`)
-                                            pc.createOffer({ iceRestart: false })
-                                                .then(offer => pc.setLocalDescription(offer))
-                                                .then(() => {
-                                                    if (pc.localDescription && socketRef.current) {
-                                                        const payload = {
-                                                            from: socketRef.current.id,
-                                                            to: peerId,
-                                                            signal: { sdp: pc.localDescription }
-                                                        }
-                                                        socketRef.current.emit("signal", payload)
-                                                        console.log(`📤 Sent renegotiation offer to viewer ${peerId}`)
-                                                    }
-                                                })
-                                                .catch(err => console.error('Error during viewer renegotiation:', err))
-                                        }
-                                    } else {
-                                        console.log(`✅ Viewer ${peerId} already has video tracks`)
-                                    }
-                                } else {
-                                    console.log(`⚠️ No peer connection found for viewer ${peerId}`)
-                                }
-                            } else {
-                                console.log(`⚠️ Canvas stream not ready yet for viewer ${peerId}`)
-                                pendingViewersRef.current.add(peerId)
-                            }
-                        }
-                        break
-                    case "fullState":
-                        console.log("🔄 Updating fullState with players:", Object.keys(msg.players))
-                        if (!authenticatedPeersRef.current.has(peerId)) {
-                            console.log("⚠️ Ignoring fullState from unauthenticated peer:", peerId)
-                            break
-                        }
-                        setPlayers((prev) => {
-                            const merged: Players = { ...prev }
-                            Object.values(msg.players).forEach((p) => {
-                                // Nur andere Spieler hinzufügen, nicht uns selbst überschreiben
-                                if (!Object.values(prev).some((existingPlayer) => existingPlayer.id === p.id)) {
-                                    merged[p.id] = p
-                                    console.log("➕ Added player from fullState:", p.name, p.id)
-                                }
-                            })
-                            return merged
-                        })
-                        break
-                    case "newPlayer":
-                        console.log("👤 Adding new player:", msg.player.name, msg.player.id)
-                        if (!authenticatedPeersRef.current.has(peerId)) {
-                            console.log("⚠️ Ignoring newPlayer from unauthenticated peer:", peerId)
-                            break
-                        }
-                        setPlayers((prev) => {
-                            if (prev[msg.player.id]) {
-                                console.log("⚠️ Player already exists:", msg.player.id)
-                                return prev
-                            }
-                            return {
-                                ...prev,
-                                [msg.player.id]: msg.player,
-                            }
-                        })
-                        break
-                    case "playerMoved":
-                        if (!authenticatedPeersRef.current.has(peerId)) {
-                            break
-                        }
-                        setPlayers((prev) => {
-                            if (!prev[msg.id]) {
-                                // Unbekannter Spieler - erstelle einen Standard-Spieler
-                                console.log("❓ Unknown player moved, creating:", msg.id)
-                                return {
-                                    ...prev,
-                                    [msg.id]: {
-                                        id: msg.id,
-                                        name: `Spieler-${msg.id.substring(0, 4)}`,
-                                        position: msg.position,
-                                    },
-                                }
-                            }
-                            return {
-                                ...prev,
-                                [msg.id]: {
-                                    ...prev[msg.id],
-                                    position: msg.position,
-                                },
-                            }
-                        })
-                        break
-                    case "playerNameChange":
-                        if (!authenticatedPeersRef.current.has(peerId)) {
-                            console.log("⚠️ Ignoring playerNameChange from unauthenticated peer:", peerId)
-                            break
-                        }
-                        setPlayers((prev) => {
-                            if (!prev[msg.id]) {
-                                console.log("❓ Unknown player name change, creating:", msg.id)
-                                return {
-                                    ...prev,
-                                    [msg.id]: {
-                                        id: msg.id,
-                                        name: msg.name,
-                                        position: { x: 0, y: 0, z: 0 },
-                                    },
-                                }
-                            }
-                            return {
-                                ...prev,
-                                [msg.id]: {
-                                    ...prev[msg.id],
-                                    name: msg.name,
-                                },
-                            }
-                        })
-                        break
-                    case "playerDisconnected":
-                        console.log("👋 Player disconnected:", msg.id)
-                        if (!authenticatedPeersRef.current.has(peerId)) {
-                            console.log("⚠️ Ignoring playerDisconnected from unauthenticated peer:", peerId)
-                            break
-                        }
-                        setPlayers((prev) => {
-                            const copy = { ...prev }
-                            delete copy[msg.id]
-                            return copy
-                        })
-                        break
-                    default:
-                        console.warn("Unbekannte ChannelMessage:", msg)
-                }
-            } catch (e) {
-                console.warn("Fehler parsing ChannelMessage:", e)
-            }
+        // Find canvas element in DOM like P2P does
+        const canvas = document.querySelector('canvas') as HTMLCanvasElement
+        if (!canvas) {
+            console.log("❌ Canvas element not found in DOM")
+            return
         }
-
-        dc.onerror = (error) => {
-            console.error("DataChannel error with peer", peerId, ":", error)
-        }
-
-        dc.onclose = () => {
-            console.log("📪 DataChannel closed with peer", peerId)
-        }
-    }, [removeVideoTracksFromClient])
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // 4) PeerConnection erstellen
-    const createPeerConnection = useCallback(
-        (remoteId: string, isInitiator: boolean) => {
-            console.log(`🔗 Creating PeerConnection with ${remoteId}, isInitiator: ${isInitiator}`)
-
-            const pc = new RTCPeerConnection(iceConfig)
-            peersRef.current[remoteId] = pc
+        
+        console.log("🎥 Canvas found, initializing stream for video transmission")
+        console.log("📏 Canvas dimensions:", canvas.width, 'x', canvas.height)
+        
+        try {
+            const stream = canvas.captureStream(30)
+            canvasStreamRef.current = stream
             
-            // Initialize ICE candidate queue for this peer
-            if (!iceCandidateQueues.current[remoteId]) {
-                iceCandidateQueues.current[remoteId] = []
+            console.log("📹 Canvas stream created with", stream.getTracks().length, "tracks")
+            stream.getTracks().forEach(track => {
+                console.log(`  📺 Track: ${track.kind} - ${track.label} - readyState: ${track.readyState}`)
+            })
+            
+            // Add tracks to existing viewer connections
+            addVideoTracksToAllViewers()
+            
+            // Notify server that we have a video stream
+            if (socketRef.current && isRegisteredRef.current) {
+                console.log("📡 Notifying server of video stream start")
+                socketRef.current.emit("videoStreamStart")
+            } else {
+                console.log("⚠️ Cannot notify server - socket or registration missing")
             }
+            
+            console.log("✅ Canvas stream initialized successfully")
+        } catch (error) {
+            console.error("❌ Error initializing canvas stream:", error)
+        }
+    }, [addVideoTracksToAllViewers])
 
-            // ICE Candidate Handler
-            pc.onicecandidate = (ev) => {
-                if (ev.candidate && socketRef.current) {
-                    const payload: SignalPayload = {
-                        from: socketRef.current.id,
-                        to: remoteId,
-                        signal: { candidate: ev.candidate },
-                    }
-                    socketRef.current.emit("signal", payload)
-                }
-            }
+    // Handle camera position updates
+    const updatePlayerPosition = useCallback(() => {
+        if (!myId) return
 
-            pc.onconnectionstatechange = () => {
-                console.log(`🔌 Connection state with ${remoteId}: ${pc.connectionState}`)
+        // Get camera element from DOM like P2P does
+        const cameraEl = document.querySelector('#camera') as any
+        if (!cameraEl || !cameraEl.getAttribute) return
+
+        const position = cameraEl.getAttribute("position")
+        if (!position) return
+
+        setPlayers((prev) => {
+            const currentPlayer = prev[myId]
+            if (!currentPlayer) return prev
+
+            const newPosition = { x: position.x, y: position.y, z: position.z }
+            const hasChanged = 
+                Math.abs(currentPlayer.position.x - newPosition.x) > 0.01 ||
+                Math.abs(currentPlayer.position.y - newPosition.y) > 0.01 ||
+                Math.abs(currentPlayer.position.z - newPosition.z) > 0.01
+
+            if (hasChanged && socketRef.current) {
+                socketRef.current.emit("playerState", { position: newPosition })
                 
-                if (pc.connectionState === 'failed') {
-                    console.error(`❌ Connection failed with ${remoteId}`)
-                } else if (pc.connectionState === 'disconnected') {
-                    console.warn(`⚠️ Connection disconnected with ${remoteId}`)
-                } else if (pc.connectionState === 'connected') {
-                    console.log(`✅ Connection established with ${remoteId}`)
-                    
-                    // Log current senders for debugging
-                    const senders = pc.getSenders()
-                    const videoSenders = senders.filter(s => s.track && s.track.kind === 'video')
-                    const totalConnections = Object.keys(peersRef.current).length
-                    console.log(`📊 ${remoteId} has ${videoSenders.length} video senders, ${senders.length} total senders`)
-                    console.log(`🌐 Total active peer connections: ${totalConnections}`)
-                    
-                    // Additional debugging for 4+ connections
-                    if (totalConnections >= 4) {
-                        console.log(`⚠️ WARNING: 4+ connections detected, checking all peer states:`)
-                        Object.entries(peersRef.current).forEach(([id, peer]) => {
-                            const peerSenders = peer.getSenders()
-                            const peerVideoSenders = peerSenders.filter(s => s.track && s.track.kind === 'video')
-                            console.log(`  - ${id.substring(0, 8)}: ${peer.connectionState}, ${peerVideoSenders.length} video tracks`)
-                        })
-                    }
+                return {
+                    ...prev,
+                    [myId]: { ...currentPlayer, position: newPosition }
                 }
             }
 
-            // Don't add video tracks initially - wait for peer identification
-            if (canvasStreamRef.current) {
-                console.log(`🔗 Created peer connection with ${remoteId}, canvas ready but waiting for peer identification`)
-            } else {
-                console.log(`🔗 Created peer connection with ${remoteId}, no canvas stream available yet`)
-            }
+            return prev
+        })
+    }, [myId])
 
-            if (isInitiator) {
-                // Initiator erstellt DataChannel
-                const dc = pc.createDataChannel("game")
-                dataChannelsRef.current[remoteId] = dc
-                setupDataChannel(dc, remoteId)
-            } else {
-                // Non-Initiator wartet auf DataChannel
-                pc.ondatachannel = (event) => {
-                    const dc = event.channel
-                    dataChannelsRef.current[remoteId] = dc
-                    setupDataChannel(dc, remoteId)
+    // Handle name changes
+    const handleNameChange = useCallback((newName: string) => {
+        if (newName === myName || !socketRef.current) return
+        
+        console.log(`📝 Changing player name from "${myName}" to "${newName}"`)
+        setMyName(newName)
+        
+        // Update local player state
+        setPlayers((prev) => {
+            if (myId && prev[myId]) {
+                return {
+                    ...prev,
+                    [myId]: { ...prev[myId], name: newName }
                 }
             }
+            return prev
+        })
+        
+        // Notify server of name change
+        socketRef.current.emit("playerState", { name: newName })
+    }, [myName, myId])
 
-            return pc
-        },
-        [iceConfig, setupDataChannel]
-    )
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // 5) Signalisierungs-UseEffect
+    // Main effect for server connection and setup
     useEffect(() => {
         const sock = io("http://localhost:3000")
         socketRef.current = sock
 
-        // 5.1) On Connect
+        console.log("🔍 ClientServer Client connecting to server...")
+
+        // Handle connection
         sock.on("connect", () => {
-            const selfId = sock.id
-            setMyId(selfId)
-            myIdRef.current = selfId
-            console.log("✅ Signalisierungs-Socket verbunden, myId =", selfId)
-
-            const defaultName = `Spieler-${selfId.substring(0, 4)}`
-            const myPlayer: PlayerState = {
-                id: selfId,
-                name: defaultName,
-                position: { x: 0, y: 0, z: 0 },
-            }
-
-            setPlayers(() => ({
-                [selfId]: myPlayer,
-            }))
+            console.log("📡 Connected to server, ID:", sock.id)
+            setMyId(sock.id)
+            setConnectionStatus("Connected to server")
+            
+            // Generate player name like P2P does
+            const generatedName = `Spieler-${sock.id.substring(0, 4)}`
+            setMyName(generatedName)
+            
+            // Register as player
+            console.log("🎮 Registering as player...")
+            sock.emit("registerAsPlayer", { name: generatedName })
         })
 
-        // 5.2) Existing Peers
-        sock.on("existingPeers", (peerIds: string[]) => {
-            console.log("👥 Existing peers:", peerIds)
-            peerIds.forEach((existingId) => {
-                if (!sock.id || existingId === sock.id) return
-
-                const isInitiator = shouldInitiate(sock.id, existingId)
-                const pc = createPeerConnection(existingId, isInitiator)
-
-                if (isInitiator) {
-                    // Nur der Initiator erstellt ein Offer
-                    pc.createOffer()
-                        .then((offer) => pc.setLocalDescription(offer))
-                        .then(() => {
-                            if (pc.localDescription) {
-                                const payload: SignalPayload = {
-                                    from: sock.id,
-                                    to: existingId,
-                                    signal: { sdp: pc.localDescription },
-                                }
-                                sock.emit("signal", payload)
-                            }
-                        })
-                        .catch((err) => console.error("Fehler createOffer:", err))
+        // Handle player registration confirmation
+        sock.on("playerRegistered", (data: { playerId: string; name: string }) => {
+            console.log("✅ Player registration confirmed:", data)
+            isRegisteredRef.current = true
+            setConnectionStatus("Registered as player")
+            
+            // Create local player state
+            setPlayers(prev => ({
+                ...prev,
+                [data.playerId]: {
+                    id: data.playerId,
+                    name: data.name,
+                    position: { x: 0, y: 1.6, z: 0 }
                 }
-            })
+            }))
+            
+            // Try to initialize canvas stream with retry logic
+            const tryInitCanvas = () => {
+                const canvas = document.querySelector('canvas')
+                if (canvas && !canvasStreamRef.current) {
+                    console.log("🎥 Canvas found, attempting to initialize stream...")
+                    initializeCanvasStream()
+                } else if (!canvas) {
+                    console.log("⏳ Canvas not ready yet, retrying in 2 seconds...")
+                    setTimeout(tryInitCanvas, 2000)
+                }
+            }
+            
+            setTimeout(tryInitCanvas, 1000)
         })
 
-        // 5.3) New Peer Joined
-        sock.on("peer-joined", (newPeerId: string) => {
-            if (!sock.id || newPeerId === sock.id) return
-            console.log("➡️ Neuer Peer ist online:", newPeerId)
-
-            const isInitiator = shouldInitiate(sock.id, newPeerId)
-            const pc = createPeerConnection(newPeerId, isInitiator)
-
-            if (isInitiator) {
-                pc.createOffer()
-                    .then((offer) => pc.setLocalDescription(offer))
-                    .then(() => {
-                        if (pc.localDescription) {
-                            const payload: SignalPayload = {
-                                from: sock.id,
-                                to: newPeerId,
-                                signal: { sdp: pc.localDescription },
-                            }
-                            sock.emit("signal", payload)
-                        }
-                    })
-                    .catch((err) => console.error("Fehler createOffer:", err))
+        // Handle viewer requesting stream
+        sock.on("viewer-request-stream", async (data: { viewerId: string; viewerInfo: any }) => {
+            const { viewerId } = data
+            console.log(`📺 Viewer ${viewerId} requesting stream`)
+            
+            try {
+                // Create WebRTC connection for this viewer
+                const pc = createViewerConnection(viewerId)
+                
+                // Create offer
+                const offer = await pc.createOffer()
+                await pc.setLocalDescription(offer)
+                
+                // Send offer to server for relay to viewer
+                sock.emit("signal", {
+                    to: viewerId,
+                    signal: { sdp: offer },
+                    type: 'offer'
+                })
+                
+                console.log(`📤 Sent WebRTC offer to viewer ${viewerId}`)
+            } catch (error) {
+                console.error(`❌ Error creating offer for viewer ${viewerId}:`, error)
             }
         })
 
-        // 5.4) Signal Handler
-        sock.on("signal", async (payload: SignalPayload) => {
-            const { from: remoteId, signal } = payload
-            if (!sock.id || remoteId === sock.id) return
-
-            let pc = peersRef.current[remoteId]
+        // Handle WebRTC signaling
+        sock.on("signal", async (data: { from: string; signal: any; type?: string }) => {
+            const { from: viewerId, signal, type } = data
+            console.log(`📨 Received ${type || 'signal'} from viewer ${viewerId}`)
+            
+            const pc = viewerConnectionsRef.current[viewerId]
             if (!pc) {
-                const isInitiator = shouldInitiate(sock.id, remoteId)
-                pc = createPeerConnection(remoteId, isInitiator)
+                console.warn(`⚠️ No peer connection found for viewer ${viewerId}`)
+                return
             }
 
             try {
                 if (signal.sdp) {
                     const desc = new RTCSessionDescription(signal.sdp)
-
-                    if (desc.type === "offer") {
-                        console.log(`📥 Received offer from ${remoteId}, current state: ${pc.signalingState}`)
+                    
+                    if (desc.type === "answer") {
+                        console.log(`📥 Received answer from viewer ${viewerId}`)
+                        await pc.setRemoteDescription(desc)
                         
-                        // Handle offer more gracefully
-                        if (pc.signalingState === "stable" && !pc.remoteDescription) {
-                            // Normal case - we're ready to receive an offer
-                            await pc.setRemoteDescription(desc)
-                            const answer = await pc.createAnswer()
-                            await pc.setLocalDescription(answer)
-
-                            const payload2: SignalPayload = {
-                                from: sock.id,
-                                to: remoteId,
-                                signal: { sdp: pc.localDescription },
-                            }
-                            sock.emit("signal", payload2)
-                            console.log(`📤 Sent answer to ${remoteId}`)
-                            
-                            // Process any queued ICE candidates
-                            await processQueuedIceCandidates(remoteId)
-                            
-                        } else if (pc.signalingState === "have-local-offer") {
-                            // Glare condition - both peers sent offers simultaneously
-                            console.log(`⚡ Glare condition with ${remoteId}, resolving...`)
-                            
-                            // Lower ID wins, higher ID restarts
-                            if (sock.id > remoteId) {
-                                console.log(`🔄 Restarting connection (we have higher ID)`)
-                                pc.close()
-                                delete peersRef.current[remoteId]
-                                iceCandidateQueues.current[remoteId] = []
-                                
-                                // Create new connection as non-initiator
-                                pc = createPeerConnection(remoteId, false)
-                                await pc.setRemoteDescription(desc)
-                                const answer = await pc.createAnswer()
-                                await pc.setLocalDescription(answer)
-
-                                const payload2: SignalPayload = {
-                                    from: sock.id,
-                                    to: remoteId,
-                                    signal: { sdp: pc.localDescription },
-                                }
-                                sock.emit("signal", payload2)
-                            } else {
-                                console.log(`⏳ Ignoring offer (we have lower ID, remote peer should restart)`)
-                            }
-                        } else {
-                            console.log(`⚠️ Ignoring offer - unexpected state: ${pc.signalingState}`)
-                        }
+                        // Process queued ICE candidates
+                        await processQueuedIceCandidates(viewerId)
                         
-                    } else if (desc.type === "answer") {
-                        console.log(`📥 Received answer from ${remoteId}, current state: ${pc.signalingState}`)
-                        
-                        if (pc.signalingState === "have-local-offer") {
-                            await pc.setRemoteDescription(desc)
-                            console.log(`✅ Connection established with ${remoteId}`)
-                            
-                            // Process any queued ICE candidates
-                            await processQueuedIceCandidates(remoteId)
-                        } else {
-                            console.log(`⚠️ Ignoring answer - not waiting for one. State: ${pc.signalingState}`)
-                        }
+                        console.log(`✅ WebRTC connection established with viewer ${viewerId}`)
                     }
                 }
 
                 if (signal.candidate) {
-                    // Queue ICE candidates if we don't have remote description yet
                     if (pc.remoteDescription) {
-                        try {
-                            await pc.addIceCandidate(new RTCIceCandidate(signal.candidate))
-                            console.log(`🧊 Added ICE candidate from ${remoteId}`)
-                        } catch (err) {
-                            console.error("Error adding ICE candidate:", err)
-                        }
+                        await pc.addIceCandidate(new RTCIceCandidate(signal.candidate))
+                        console.log(`🧊 Added ICE candidate from viewer ${viewerId}`)
                     } else {
-                        console.log(`📦 Queuing ICE candidate from ${remoteId} - no remote description yet`)
-                        if (!iceCandidateQueues.current[remoteId]) {
-                            iceCandidateQueues.current[remoteId] = []
+                        console.log(`📦 Queuing ICE candidate from viewer ${viewerId}`)
+                        if (!iceCandidateQueuesRef.current[viewerId]) {
+                            iceCandidateQueuesRef.current[viewerId] = []
                         }
-                        iceCandidateQueues.current[remoteId].push(signal.candidate)
+                        iceCandidateQueuesRef.current[viewerId].push(signal.candidate)
                     }
-                }
-            } catch (err) {
-                console.error(`❌ Signal handling error with ${remoteId}:`, err, "- State:", pc.signalingState)
-            }
-        })
-
-        // 5.5) Peer Left
-        sock.on("peer-left", (leftId: string) => {
-            console.log("⛔️ Peer hat die Verbindung getrennt:", leftId)
-
-            const dc = dataChannelsRef.current[leftId]
-            if (dc) {
-                try {
-                    dc.close()
-                } catch {
-                    /* ignore */
-                }
-                delete dataChannelsRef.current[leftId]
-            }
-
-            const pc = peersRef.current[leftId]
-            if (pc) {
-                try {
-                    pc.close()
-                } catch {
-                    /* ignore */
-                }
-                delete peersRef.current[leftId]
-            }
-
-            // Clear ICE candidate queue and peer tracking
-            delete iceCandidateQueues.current[leftId]
-            clientPeersRef.current.delete(leftId)
-            authenticatedPeersRef.current.delete(leftId)
-            viewerPeersRef.current.delete(leftId)
-            pendingViewersRef.current.delete(leftId)
-
-            setPlayers((prev) => {
-                const copy = { ...prev }
-                delete copy[leftId]
-                return copy
-            })
-        })
-
-        // Add beforeunload listener to handle page refresh/close
-        const handleBeforeUnload = () => {
-            if (myIdRef.current) {
-                const disconnectMsg: ChannelMessage = {
-                    type: "playerDisconnected",
-                    id: myIdRef.current
-                }
-                Object.values(dataChannelsRef.current).forEach((dc) => {
-                    if (dc.readyState === "open") {
-                        try {
-                            dc.send(JSON.stringify(disconnectMsg))
-                        } catch {
-                            /* ignore */
-                        }
-                    }
-                })
-            }
-        }
-        
-        window.addEventListener('beforeunload', handleBeforeUnload)
-
-        return () => {
-            // Remove beforeunload listener
-            window.removeEventListener('beforeunload', handleBeforeUnload)
-            
-            // Send disconnect message to all connected peers before cleanup
-            handleBeforeUnload()
-            
-            sock.disconnect()
-            // eslint-disable-next-line react-hooks/exhaustive-deps
-            Object.values(dataChannelsRef.current).forEach((dc) => {
-                try {
-                    dc.close()
-                } catch {
-                    /* ignore */
-                }
-            })
-            // eslint-disable-next-line react-hooks/exhaustive-deps
-            Object.values(peersRef.current).forEach((pc) => {
-                try {
-                    pc.close()
-                } catch {
-                    /* ignore */
-                }
-            })
-        }
-    }, [shouldInitiate, createPeerConnection, processQueuedIceCandidates])
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // 6) Position Broadcasting
-    useEffect(() => {
-        const interval = setInterval(() => {
-            if (!myId) return
-            const cameraEl = document.querySelector("#camera")
-            if (!cameraEl) return
-            const aframeEl = cameraEl as unknown as CameraElement
-            const pos = aframeEl.getAttribute("position")
-            if (!pos) return
-
-            setPlayers((prev) => ({
-                ...prev,
-                [myId]: { ...prev[myId], position: pos },
-            }))
-
-            const movementMsg: ChannelMessage = {
-                type: "playerMoved",
-                id: myId,
-                position: pos,
-            }
-            Object.values(dataChannelsRef.current).forEach((dc) => {
-                if (dc.readyState === "open") {
-                    dc.send(JSON.stringify(movementMsg))
-                }
-            })
-        }, 50)
-        return () => clearInterval(interval)
-    }, [myId])
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // 7) Debug Logging
-    // useEffect(() => {
-    //     console.log(
-    //         "🎮 Players state updated:",
-    //         Object.keys(players).map((id) => `${players[id]?.name} (${id.substring(0, 4)})`)
-    //     )
-    // }, [players])
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // 8) Canvas Capture Setup
-    const canvasStreamRef = useRef<MediaStream | null>(null)
-    
-    useEffect(() => {
-        let cleanup: (() => void) | null = null
-
-        const setupCanvasCapture = () => {
-            const canvas = document.querySelector('canvas')
-            console.log('🔍 Looking for canvas element...', canvas)
-            
-            if (!canvas) {
-                console.error('Kein Canvas-Element gefunden!')
-                return
-            }
-
-            console.log('📹 Canvas found, dimensions:', canvas.width, 'x', canvas.height)
-
-            try {
-                const stream = canvas.captureStream(30) // 30 FPS
-                canvasStreamRef.current = stream
-                console.log('🎥 Stream created:', stream)
-                console.log('📊 Stream tracks:', stream.getTracks())
-                
-                // Apply resolution constraints to the video track
-                const videoTrack = stream.getVideoTracks()[0]
-                if (videoTrack) {
-                    videoTrack.applyConstraints({
-                        width: { max: 640 },
-                        height: { max: 480 },
-                        frameRate: { max: 30 }
-                    }).then(() => {
-                        console.log('✅ Applied video constraints: max 640x480 @ 30fps')
-                    }).catch(err => {
-                        console.warn('⚠️ Could not apply video constraints:', err)
-                    })
-                }
-
-                // Add stream to ALL existing peer connections (will be removed from clients later)
-                const connectionCount = Object.keys(peersRef.current).length
-                console.log(`📺 Canvas stream ready, adding to ${connectionCount} existing connections`)
-                
-                // Check canvas stream health
-                const tracks = stream.getTracks()
-                const canvasVideoTrack = tracks.find(t => t.kind === 'video')
-                if (canvasVideoTrack) {
-                    console.log(`📹 Canvas video track state: ${canvasVideoTrack.readyState}, enabled: ${canvasVideoTrack.enabled}`)
-                    if (connectionCount >= 4) {
-                        console.log(`⚠️ WARNING: Adding canvas stream to ${connectionCount} connections (4+ detected)`)
-                    }
-                }
-                
-                // Process pending viewers first
-                if (pendingViewersRef.current.size > 0) {
-                    console.log(`🎥 Processing ${pendingViewersRef.current.size} pending viewers`)
-                    pendingViewersRef.current.forEach(viewerId => {
-                        const pc = peersRef.current[viewerId]
-                        if (pc) {
-                            console.log(`📹 Adding video tracks to pending viewer ${viewerId}`)
-                            stream.getTracks().forEach((track) => {
-                                pc.addTrack(track, stream)
-                            })
-                            
-                            if (pc.connectionState === 'connected') {
-                                console.log(`🔄 Triggering renegotiation for pending viewer ${viewerId}`)
-                                pc.createOffer()
-                                    .then(offer => pc.setLocalDescription(offer))
-                                    .then(() => {
-                                        if (pc.localDescription && socketRef.current) {
-                                            const payload = {
-                                                from: socketRef.current.id,
-                                                to: viewerId,
-                                                signal: { sdp: pc.localDescription }
-                                            }
-                                            socketRef.current.emit("signal", payload)
-                                        }
-                                    })
-                                    .catch(err => console.error(`Renegotiation error for pending viewer ${viewerId}:`, err))
-                            }
-                        }
-                    })
-                    pendingViewersRef.current.clear()
-                }
-                
-                // Add tracks to connections that haven't been identified yet
-                Object.entries(peersRef.current).forEach(([peerId, pc]) => {
-                    // Skip if already identified as a client (not a viewer)
-                    if (clientPeersRef.current.has(peerId)) {
-                        console.log(`⏭️ Skipping ${peerId} - already identified as client`)
-                        return
-                    }
-                    
-                    // Check if this connection already has video tracks
-                    const senders = pc.getSenders()
-                    const hasVideoSender = senders.some(sender => 
-                        sender.track && sender.track.kind === 'video'
-                    )
-                    
-                    if (!hasVideoSender) {
-                        // Only add tracks to identified viewers
-                        const isViewer = viewerPeersRef.current.has(peerId)
-                        
-                        if (isViewer) {
-                            console.log(`📹 Adding video tracks to identified viewer ${peerId}`)
-                        } else {
-                            // Don't add tracks to unidentified connections anymore
-                            console.log(`⏭️ Skipping unidentified connection ${peerId} - waiting for clientHello`)
-                            return
-                        }
-                        
-                        stream.getTracks().forEach((track) => {
-                            pc.addTrack(track, stream)
-                        })
-                        
-                        // If connection is already established, we need to renegotiate
-                        if (pc.connectionState === 'connected') {
-                            console.log(`🔄 Triggering renegotiation for ${peerId} after adding tracks`)
-                            pc.createOffer()
-                                .then(offer => pc.setLocalDescription(offer))
-                                .then(() => {
-                                    if (pc.localDescription && socketRef.current) {
-                                        const payload = {
-                                            from: socketRef.current.id,
-                                            to: peerId,
-                                            signal: { sdp: pc.localDescription }
-                                        }
-                                        socketRef.current.emit("signal", payload)
-                                        console.log(`📤 Sent renegotiation offer to ${peerId}`)
-                                    }
-                                })
-                                .catch(err => console.error(`Renegotiation error for ${peerId}:`, err))
-                        }
-                    } else {
-                        console.log(`✅ Connection ${peerId} already has video tracks`)
-                    }
-                })
-
-                console.log('✅ Canvas capture setup complete')
-
-                cleanup = () => {
-                    stream.getTracks().forEach(track => track.stop())
-                    canvasStreamRef.current = null
                 }
             } catch (error) {
-                console.error('Error setting up canvas capture:', error)
+                console.error(`❌ Error handling signal from viewer ${viewerId}:`, error)
+            }
+        })
+
+        // Handle other players list (so players can see each other)
+        sock.on("otherPlayers", (otherPlayers: Array<{id: string; name: string; position: any}>) => {
+            console.log("👥 Received other players:", otherPlayers)
+            setPlayers(prev => {
+                const newPlayers = { ...prev }
+                otherPlayers.forEach(player => {
+                    newPlayers[player.id] = {
+                        id: player.id,
+                        name: player.name,
+                        position: player.position
+                    }
+                })
+                return newPlayers
+            })
+        })
+
+        // Handle new player joining
+        sock.on("newPlayer", (player: {id: string; name: string; position: any}) => {
+            console.log("👤 New player joined:", player.name)
+            setPlayers(prev => ({
+                ...prev,
+                [player.id]: {
+                    id: player.id,
+                    name: player.name,
+                    position: player.position
+                }
+            }))
+        })
+
+        // Handle player state updates (position/name changes from other players)
+        sock.on("playerStateUpdate", (data: { playerId: string; playerName?: string; position?: any }) => {
+            console.log("📍 Player state update:", data)
+            
+            setPlayers(prev => {
+                if (prev[data.playerId]) {
+                    return {
+                        ...prev,
+                        [data.playerId]: {
+                            ...prev[data.playerId],
+                            ...(data.playerName && { name: data.playerName }),
+                            ...(data.position && { position: data.position })
+                        }
+                    }
+                }
+                return prev
+            })
+        })
+
+        // Handle disconnect
+        sock.on("disconnect", () => {
+            console.log("❌ Disconnected from server")
+            setConnectionStatus("Disconnected")
+            setMyId(null)
+            isRegisteredRef.current = false
+        })
+
+        // Cleanup
+        return () => {
+            console.log("🧹 Cleaning up ClientServer client...")
+            
+            // Stop position updates
+            if (intervalRef.current) {
+                clearInterval(intervalRef.current)
+            }
+            
+            // Close all viewer connections
+            Object.values(viewerConnectionsRef.current).forEach(pc => pc.close())
+            viewerConnectionsRef.current = {}
+            iceCandidateQueuesRef.current = {}
+            
+            // Close canvas stream
+            if (canvasStreamRef.current) {
+                canvasStreamRef.current.getTracks().forEach(track => track.stop())
+                canvasStreamRef.current = null
+            }
+            
+            sock.disconnect()
+        }
+    }, [])
+
+    // Canvas setup effect with MutationObserver like P2P does
+    useEffect(() => {
+        let cleanup: (() => void) | null = null
+        
+        const setupCanvasCapture = () => {
+            const canvas = document.querySelector('canvas')
+            console.log('🔍 Looking for canvas element...', !!canvas)
+            
+            if (!canvas) {
+                console.log('❌ No canvas element found!')
+                return
+            }
+            
+            console.log('📹 Canvas found, dimensions:', canvas.width, 'x', canvas.height)
+            
+            // Only initialize if we're registered and don't have a stream yet
+            if (isRegisteredRef.current && !canvasStreamRef.current) {
+                console.log('🎥 Canvas ready and player registered, initializing stream...')
+                initializeCanvasStream()
+            } else {
+                console.log('⏳ Canvas found but waiting for registration or stream already exists')
             }
         }
 
@@ -920,7 +473,6 @@ export default function ClientServerClientPage() {
             }
         })
 
-        // Start observing
         observer.observe(document.body, {
             childList: true,
             subtree: true
@@ -933,45 +485,38 @@ export default function ClientServerClientPage() {
             setupCanvasCapture()
         }
 
-        return () => {
+        cleanup = () => {
             observer.disconnect()
-            if (cleanup) {
-                cleanup()
+            if (canvasStreamRef.current) {
+                canvasStreamRef.current.getTracks().forEach(track => track.stop())
+                canvasStreamRef.current = null
             }
         }
-    }, [addVideoTracksToViewer])
 
-    // ──────────────────────────────────────────────────────────────────────────
-    // 9) Name Change Handler
-    const handleRename = (nameInput: string, setNameInput: Dispatch<SetStateAction<string>>) => {
-        if (!nameInput.trim() || !myId) return
-        const newName = nameInput.trim()
+        return cleanup
+    }, [initializeCanvasStream]) // Only depend on initializeCanvasStream
 
-        setPlayers((prev) => ({
-            ...prev,
-            [myId]: { ...prev[myId]!, name: newName },
-        }))
-
-        const nameMsg: ChannelMessage = {
-            type: "playerNameChange",
-            id: myId,
-            name: newName,
+    // Start position updates when player is registered
+    useEffect(() => {
+        if (myId && !intervalRef.current) {
+            console.log("🎯 Starting position update interval")
+            intervalRef.current = setInterval(updatePlayerPosition, 100)
         }
-        Object.values(dataChannelsRef.current).forEach((dc) => {
-            if (dc.readyState === "open") {
-                dc.send(JSON.stringify(nameMsg))
-            }
-        })
+    }, [myId, updatePlayerPosition])
 
-        setNameInput("")
-    }
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // 10) Render
     return (
-        <>
-            <UiPanel handleRename={handleRename} players={players} myId={myId} />
-            <VrScene players={players} myId={myId} />
-        </>
+        <div>
+            <UiPanel 
+                connectionStatus={connectionStatus}
+                players={players}
+                myId={myId}
+                onNameChange={handleNameChange}
+            />
+            
+            <VrScene 
+                players={players}
+                myId={myId}
+            />
+        </div>
     )
 }
