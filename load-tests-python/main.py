@@ -406,7 +406,8 @@ class LoadTestOrchestrator:
             for server_name, server_data in result.server_metrics.items():
                 metrics = server_data.get('metrics', [])
                 if metrics:
-                    print(f"📊 {server_name.upper()}:")
+                    display_name = server_name.upper().replace('CLIENTSERVER-SERVER', 'CLIENT-SERVER WEBRTC RELAY')
+                    print(f"📊 {display_name}:")
                     print(f"   Duration: {server_data.get('duration', 0)/1000:.1f}s")
                     print(f"   Data Points: {len(metrics)}")
                     
@@ -453,7 +454,7 @@ class LoadTestOrchestrator:
                                 print(f"      Total Disconnections: {total_disconnections}")
                                 
                             elif 'connectedPlayers' in recent_metrics[0]:
-                                # Client-server metrics
+                                # Client-server WebRTC star topology metrics
                                 avg_players = sum(m.get('connectedPlayers', 0) for m in recent_metrics) / len(recent_metrics)
                                 avg_viewers = sum(m.get('connectedViewers', 0) for m in recent_metrics) / len(recent_metrics)
                                 total_video_frames = recent_metrics[-1].get('videoFrames', 0)
@@ -462,14 +463,20 @@ class LoadTestOrchestrator:
                                 total_connections = recent_metrics[-1].get('totalConnections', 0)
                                 total_disconnections = recent_metrics[-1].get('totalDisconnections', 0)
                                 
-                                print(f"   📊 CONNECTION METRICS:")
-                                print(f"      Avg Players: {avg_players:.1f}")
-                                print(f"      Avg Viewers: {avg_viewers:.1f}")
-                                print(f"      Avg Active Streams: {avg_active_streams:.1f}")
-                                print(f"      Total Video Frames: {total_video_frames}")
-                                print(f"      Total WebRTC Connections: {total_webrtc}")
-                                print(f"      Total Connections: {total_connections}")
+                                print(f"   📊 WEBRTC STAR TOPOLOGY METRICS:")
+                                print(f"      Avg Players (WebRTC to server): {avg_players:.1f}")
+                                print(f"      Avg Viewers (WebRTC from server): {avg_viewers:.1f}")
+                                print(f"      Avg Active Video Streams: {avg_active_streams:.1f}")
+                                print(f"      Total WebRTC Video Frames: {total_video_frames}")
+                                print(f"      Server WebRTC Connections: {total_webrtc}")
+                                print(f"      Total Socket.IO Connections: {total_connections}")
                                 print(f"      Total Disconnections: {total_disconnections}")
+                                
+                                # Calculate stream multiplication factor
+                                if avg_players > 0 and avg_viewers > 0:
+                                    stream_multiplier = avg_players * avg_viewers
+                                    print(f"      📈 Stream Multiplication Factor: {avg_players:.1f} × {avg_viewers:.1f} = {stream_multiplier:.1f}")
+                                    print(f"      📊 Server processes {stream_multiplier:.1f}x more streams than P2P")
         
         print("="*80)
         print("✨ Single test completed!")
