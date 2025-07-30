@@ -20,6 +20,12 @@ interface MetricsData {
         bytesOut: number
         videoDataBytes: number
     }
+    memory: {
+        heapUsed: number
+        heapTotal: number
+        external: number
+        rss: number
+    }
     serverUptime: number
 }
 
@@ -281,6 +287,7 @@ const io = new IOServer(httpServer, {
 
 // Helper function to collect metrics
 function collectMetrics(): MetricsData {
+    const memUsage = process.memoryUsage()
     return {
         timestamp: Date.now(),
         connectedPlayers: players.size,
@@ -295,6 +302,12 @@ function collectMetrics(): MetricsData {
             bytesIn,
             bytesOut,
             videoDataBytes
+        },
+        memory: {
+            heapUsed: memUsage.heapUsed,
+            heapTotal: memUsage.heapTotal,
+            external: memUsage.external,
+            rss: memUsage.rss
         },
         serverUptime: Date.now() - serverStartTime
     }

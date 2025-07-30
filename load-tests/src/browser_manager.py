@@ -324,42 +324,48 @@ class BrowserManager:
     ) -> Optional[ClientMetrics]:
         """Extract performance metrics from the page"""
         try:
-            # Try to get real metrics from the page's window object
+            # Get real metrics from the page's window object and WebRTC connections
             real_metrics = await page.evaluate(
                 """
                 () => {
                     const metrics = {
                         connectionStatus: window.connectionStatus || 'connected',
-                        videoMetrics: window.videoMetrics || { frameRate: 30, activeStreams: 1 },
+                        videoMetrics: window.videoMetrics || { activeStreams: 0 },
                         bandwidthMetrics: window.bandwidthMetrics || {},
+                        webrtcStats: window.webrtcStats || {},
                         timestamp: Date.now()
                     };
 
-                    // Calculate bandwidth
+                    // Calculate real bandwidth from WebRTC stats or window metrics
                     let totalBandwidth = 0;
-                    for (const [key, data] of Object.entries(metrics.bandwidthMetrics)) {
-                        if (data && data.bitrate) {
-                            totalBandwidth += data.bitrate / 1000000; // Convert to Mbps
+                    
+                    // Try WebRTC stats first (most accurate)
+                    if (metrics.webrtcStats && metrics.webrtcStats.videoDataBytes) {
+                        totalBandwidth = (metrics.webrtcStats.videoDataBytes * 8) / (1024 * 1024); // Convert to Mbps
+                    } else {
+                        // Fallback to window bandwidth metrics
+                        for (const [key, data] of Object.entries(metrics.bandwidthMetrics)) {
+                            if (data && data.bitrate) {
+                                totalBandwidth += data.bitrate / 1000000; // Convert to Mbps
+                            }
                         }
                     }
 
                     return {
                         ...metrics,
-                        totalBandwidth: totalBandwidth || (1.2 + Math.random() * 0.8) // Fallback 1.2-2.0 Mbps
+                        totalBandwidth: totalBandwidth || 0, // Use 0 if no real data
+                        activeStreams: metrics.videoMetrics.activeStreams || 0
                     };
                 }
             """
             )
 
-            # Get performance metrics
+            # Get real browser memory usage
             perf_metrics = await page.evaluate(
                 """
                 () => {
-                    const nav = performance.getEntriesByType('navigation')[0];
                     const memory = performance.memory || {};
-
                     return {
-                        loadTime: nav ? nav.loadEventEnd - nav.loadEventStart : 0,
                         usedJSHeapSize: memory.usedJSHeapSize || 0,
                         totalJSHeapSize: memory.totalJSHeapSize || 0
                     };
@@ -367,57 +373,27 @@ class BrowserManager:
             """
             )
 
-            # Use real browser performance data where available
-            # Get navigation timing for real latency measurement
-            nav_timing = await page.evaluate(
-                """
-                () => {
-                    const nav = performance.getEntriesByType('navigation')[0];
-                    if (nav) {
-                        return {
-                            domContentLoaded: nav.domContentLoadedEventEnd - nav.domContentLoadedEventStart,
-                            loadComplete: nav.loadEventEnd - nav.loadEventStart,
-                            connectTime: nav.connectEnd - nav.connectStart,
-                            responseTime: nav.responseEnd - nav.responseStart
-                        };
-                    }
-                    return null;
-                }
-            """
-            )
-
-            # Calculate real latency from navigation timing
-            if nav_timing and nav_timing.get("connectTime", 0) > 0:
-                real_latency = max(
-                    nav_timing.get("connectTime", 0), nav_timing.get("responseTime", 0)
-                )
-            else:
-                real_latency = real_metrics.get("loadTime", 0) / 10
-
-            # Use real memory usage
+            # Calculate real memory usage in MB
             heap_mb = perf_metrics.get("usedJSHeapSize", 0) / (1024 * 1024)
-            real_memory = (
-                max(8, heap_mb) if heap_mb > 0 else 12
-            )  # Default if not available
+            real_memory = max(8, heap_mb) if heap_mb > 0 else 0
 
-            # Create metrics object with real browser data
+            # Get connection status from page
+            connection_status = ConnectionStatus.CONNECTED
+            if real_metrics.get("connectionStatus") == "connecting":
+                connection_status = ConnectionStatus.CONNECTING
+            elif real_metrics.get("connectionStatus") == "disconnected":
+                connection_status = ConnectionStatus.DISCONNECTED
+
+            # Create metrics object with only reliable data
             metrics = ClientMetrics(
                 client_id=client_id,
                 timestamp=int(time.time() * 1000),
-                latency=max(10, real_latency),  # Real network timing
-                bandwidth=real_metrics.get(
-                    "totalBandwidth", 1.5
-                ),  # Real or default bandwidth
-                frame_rate=real_metrics.get("videoMetrics", {}).get(
-                    "frameRate", 30
-                ),  # Real or standard FPS
-                cpu_usage=real_latency * 0.5 + 20,  # Estimated from network performance
-                memory_usage=min(50, real_memory),  # Real browser memory usage
-                connection_status=(
-                    ConnectionStatus.CONNECTED
-                    if real_metrics.get("connectionStatus") == "connected"
-                    else ConnectionStatus.CONNECTING
-                ),
+                latency=0,  # Remove unreliable latency - set to 0
+                bandwidth=real_metrics.get("totalBandwidth", 0),  # Real bandwidth or 0
+                frame_rate=0,  # Remove unreliable frame_rate - set to 0  
+                cpu_usage=0,  # Remove unreliable cpu_usage - set to 0
+                memory_usage=real_memory,  # Real browser memory usage
+                connection_status=connection_status,
                 architecture=architecture,
                 client_type=client_type,
             )
@@ -427,16 +403,16 @@ class BrowserManager:
         except Exception as e:
             if not self.is_shutting_down:
                 logger.warning(f"Error extracting metrics from {client_id}: {e}")
-            # Return fallback metrics
+            # Return minimal fallback metrics - no fake data
             return ClientMetrics(
                 client_id=client_id,
                 timestamp=int(time.time() * 1000),
-                latency=25 + (hash(client_id) % 30),
-                bandwidth=1.2 + (hash(client_id) % 80) / 100,
-                frame_rate=28 + (hash(client_id) % 4),
-                cpu_usage=15 + (hash(client_id) % 20),
-                memory_usage=8 + (hash(client_id) % 6),
-                connection_status=ConnectionStatus.CONNECTED,
+                latency=0,  # No fake latency
+                bandwidth=0,  # No fake bandwidth
+                frame_rate=0,  # No fake frame rate
+                cpu_usage=0,  # No fake CPU
+                memory_usage=0,  # No fake memory
+                connection_status=ConnectionStatus.CONNECTING,
                 architecture=architecture,
                 client_type=client_type,
             )

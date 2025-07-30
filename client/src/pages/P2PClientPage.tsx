@@ -412,6 +412,55 @@ export default function P2PClientPage() {
                 } else if (pc.connectionState === 'connected') {
                     console.log(`✅ Connection established with ${remoteId}`)
                     
+                    // Start WebRTC stats collection for load testing
+                    const startStatsCollection = () => {
+                        const statsInterval = setInterval(async () => {
+                            try {
+                                const stats = await pc.getStats()
+                                let outboundVideoStats = null
+                                
+                                stats.forEach((report: any) => {
+                                    if (report.type === 'outbound-rtp' && report.mediaType === 'video') {
+                                        outboundVideoStats = report
+                                    }
+                                })
+                                
+                                if (outboundVideoStats) {
+                                    // Update global WebRTC stats for load testing
+                                    const currentStats = (window as any).webrtcStats || { videoDataBytes: 0, videoFrames: 0 }
+                                    ;(window as any).webrtcStats = {
+                                        connectionState: pc.connectionState,
+                                        videoDataBytes: (currentStats.videoDataBytes || 0) + ((outboundVideoStats as any).bytesSent || 0),
+                                        videoFrames: (currentStats.videoFrames || 0) + ((outboundVideoStats as any).framesSent || 0),
+                                        timestamp: Date.now()
+                                    }
+                                    
+                                    // Update bandwidth metrics
+                                    const currentBandwidth = (window as any).bandwidthMetrics || {}
+                                    ;(window as any).bandwidthMetrics = {
+                                        ...currentBandwidth,
+                                        [`peer_${remoteId}`]: {
+                                            bitrate: ((outboundVideoStats as any).bytesSent || 0) * 8, // Convert to bits
+                                            timestamp: Date.now()
+                                        }
+                                    }
+                                }
+                                
+                            } catch (error) {
+                                console.warn("📊 Error collecting P2P WebRTC stats:", error)
+                            }
+                        }, 1000)
+                        
+                        // Clean up interval when connection closes
+                        pc.addEventListener('connectionstatechange', () => {
+                            if (pc.connectionState === 'closed' || pc.connectionState === 'failed') {
+                                clearInterval(statsInterval)
+                            }
+                        })
+                    }
+                    
+                    startStatsCollection()
+                    
                     // Log current senders for debugging
                     const senders = pc.getSenders()
                     const videoSenders = senders.filter(s => s.track && s.track.kind === 'video')

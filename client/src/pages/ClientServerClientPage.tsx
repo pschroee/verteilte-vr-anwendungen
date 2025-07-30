@@ -53,10 +53,59 @@ export default function ClientServerClientPage() {
             if (pc.connectionState === 'connected') {
                 console.log("✅ WebRTC connection established with server")
                 setConnectionStatus("Connected to server (WebRTC)")
+                
+                // Start WebRTC stats collection for load testing
+                const startStatsCollection = () => {
+                    const statsInterval = setInterval(async () => {
+                        try {
+                            const stats = await pc.getStats()
+                            let outboundVideoStats = null
+                            
+                            stats.forEach((report: any) => {
+                                if (report.type === 'outbound-rtp' && report.mediaType === 'video') {
+                                    outboundVideoStats = report
+                                }
+                            })
+                            
+                            // Expose WebRTC stats to window for load testing
+                            ;(window as any).webrtcStats = {
+                                connectionState: pc.connectionState,
+                                videoDataBytes: outboundVideoStats?.bytesSent || 0,
+                                videoFrames: outboundVideoStats?.framesSent || 0,
+                                timestamp: Date.now()
+                            }
+                            
+                            // Calculate bandwidth metrics
+                            if (outboundVideoStats) {
+                                ;(window as any).bandwidthMetrics = {
+                                    video: {
+                                        bitrate: outboundVideoStats.bytesSent * 8, // Convert to bits
+                                        timestamp: Date.now()
+                                    }
+                                }
+                            }
+                            
+                        } catch (error) {
+                            console.warn("📊 Error collecting WebRTC stats:", error)
+                        }
+                    }, 1000)
+                    
+                    // Clean up interval when connection closes
+                    pc.addEventListener('connectionstatechange', () => {
+                        if (pc.connectionState === 'closed' || pc.connectionState === 'failed') {
+                            clearInterval(statsInterval)
+                        }
+                    })
+                }
+                
+                startStatsCollection()
             } else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
                 console.log("💥 WebRTC connection failed/disconnected from server")
                 setConnectionStatus("WebRTC connection failed")
             }
+            
+            // Expose connection status to window for load testing
+            ;(window as any).connectionStatus = pc.connectionState
         }
         
         return pc

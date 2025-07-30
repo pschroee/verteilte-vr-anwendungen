@@ -331,21 +331,23 @@ class LoadTestOrchestrator:
             for comp in comparison_results:
                 f.write(f"## {comp.scenario_name}\n\n")
                 
-                # Latency comparison
-                latency_stats = comp.comparison_stats.get('latency', {})
-                f.write(f"**Latency:**\n")
-                f.write(f"- P2P: {latency_stats.get('p2p_mean', 0):.1f}ms\n")
-                f.write(f"- Client-Server: {latency_stats.get('clientserver_mean', 0):.1f}ms\n")
-                f.write(f"- Winner: {latency_stats.get('winner', 'N/A')}\n")
-                f.write(f"- Improvement: {latency_stats.get('improvement_percent', 0):.1f}%\n\n")
+                # Focus on bandwidth comparison (only reliable metric)
+                bandwidth_stats = comp.comparison_stats.get('bandwidth', {})
+                f.write(f"**WebRTC Bandwidth (Reliable Metric):**\n")
+                f.write(f"- P2P: {bandwidth_stats.get('p2p_mean', 0):.2f} Mbps\n")
+                f.write(f"- Client-Server: {bandwidth_stats.get('clientserver_mean', 0):.2f} Mbps\n")
+                f.write(f"- Winner: {bandwidth_stats.get('winner', 'N/A')}\n")
+                f.write(f"- Improvement: {bandwidth_stats.get('improvement_percent', 0):.1f}%\n\n")
                 
-                # Statistical significance
-                latency_test = comp.statistical_tests.get('latency', {})
-                p_value = latency_test.get('p_value', 1.0)
-                f.write(f"**Statistical Significance:**\n")
+                # Statistical significance for bandwidth
+                bandwidth_test = comp.statistical_tests.get('bandwidth', {})
+                p_value = bandwidth_test.get('p_value', 1.0)
+                f.write(f"**Statistical Significance (Bandwidth):**\n")
                 f.write(f"- p-value: {p_value:.4f}\n")
                 f.write(f"- Significant: {'Yes' if p_value < 0.05 else 'No'}\n")
-                f.write(f"- Effect size: {latency_test.get('effect_size', 0):.3f}\n\n")
+                f.write(f"- Effect size: {bandwidth_test.get('effect_size', 0):.3f}\n\n")
+                
+                f.write(f"**Note:** Latency, Frame Rate, and CPU metrics excluded due to unreliability in browser environment.\n\n")
         
         logger.info(f"📄 Summary report saved to {output_file}")
     
@@ -367,32 +369,32 @@ class LoadTestOrchestrator:
             print("⚠️  No summary statistics available")
             return
             
-        print(f"\n📊 PERFORMANCE METRICS")
+        print(f"\n📊 REAL PERFORMANCE METRICS")
         print("-" * 40)
         
-        # Latency stats
-        print(f"🔄 Latency:")
-        print(f"   Average: {result.summary_stats.get('latency_mean', 0):.2f}ms")
-        print(f"   Std Dev: {result.summary_stats.get('latency_stdev', 0):.2f}ms")
+        # Only show reliable metrics with non-zero values
+        bandwidth_mean = result.summary_stats.get('bandwidth_mean', 0)
+        memory_mean = result.summary_stats.get('memory_mean', 0)
         
-        # Bandwidth stats  
-        print(f"📡 Bandwidth:")
-        print(f"   Average: {result.summary_stats.get('bandwidth_mean', 0):.2f} Mbps")
-        print(f"   Std Dev: {result.summary_stats.get('bandwidth_stdev', 0):.2f} Mbps")
+        if bandwidth_mean > 0:
+            print(f"📡 WebRTC Bandwidth (REAL):")
+            print(f"   Average: {bandwidth_mean:.2f} Mbps")
+            print(f"   Std Dev: {result.summary_stats.get('bandwidth_stdev', 0):.2f} Mbps")
+        else:
+            print(f"📡 WebRTC Bandwidth: No real data available (0 Mbps)")
         
-        # Frame rate stats
-        print(f"🎥 Frame Rate:")
-        print(f"   Average: {result.summary_stats.get('frame_rate_mean', 0):.1f} fps")
-        print(f"   Std Dev: {result.summary_stats.get('frame_rate_stdev', 0):.1f} fps")
+        if memory_mean > 0:
+            print(f"🧠 Browser Memory Usage (REAL):")
+            print(f"   Average: {memory_mean:.1f} MB")
+            print(f"   Std Dev: {result.summary_stats.get('memory_stdev', 0):.1f} MB")
+        else:
+            print(f"🧠 Browser Memory Usage: No real data available (0 MB)")
         
-        # Resource usage stats
-        print(f"💻 CPU Usage:")
-        print(f"   Average: {result.summary_stats.get('cpu_mean', 0):.1f}%")
-        print(f"   Std Dev: {result.summary_stats.get('cpu_stdev', 0):.1f}%")
-        
-        print(f"🧠 Memory Usage:")
-        print(f"   Average: {result.summary_stats.get('memory_mean', 0):.1f} MB")
-        print(f"   Std Dev: {result.summary_stats.get('memory_stdev', 0):.1f} MB")
+        # Removed unreliable metrics:
+        print(f"\n⚠️  EXCLUDED METRICS (unreliable/simulated):")
+        print(f"   ❌ Latency: Browser navigation timing not accurate for VR streaming")
+        print(f"   ❌ Frame Rate: Cannot reliably measure WebGL canvas FPS from browser")
+        print(f"   ❌ CPU Usage: Browser API doesn't provide real CPU metrics")
         
         # Connection stats
         print(f"🔗 Connection:")
@@ -477,6 +479,18 @@ class LoadTestOrchestrator:
                                     stream_multiplier = avg_players * avg_viewers
                                     print(f"      📈 Stream Multiplication Factor: {avg_players:.1f} × {avg_viewers:.1f} = {stream_multiplier:.1f}")
                                     print(f"      📊 Server processes {stream_multiplier:.1f}x more streams than P2P")
+                                
+                                # Display server memory usage if available
+                                if 'memory' in recent_metrics[-1]:
+                                    memory_data = recent_metrics[-1]['memory']
+                                    heap_used_mb = memory_data.get('heapUsed', 0) / (1024 * 1024)
+                                    heap_total_mb = memory_data.get('heapTotal', 0) / (1024 * 1024)
+                                    rss_mb = memory_data.get('rss', 0) / (1024 * 1024)
+                                    
+                                    print(f"   🧠 SERVER MEMORY USAGE (REAL):")
+                                    print(f"      Heap Used: {heap_used_mb:.1f} MB")
+                                    print(f"      Heap Total: {heap_total_mb:.1f} MB")
+                                    print(f"      RSS (Resident Set): {rss_mb:.1f} MB")
         
         print("="*80)
         print("✨ Single test completed!")
