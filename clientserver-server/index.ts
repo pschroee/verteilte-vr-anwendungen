@@ -1,6 +1,7 @@
 import http from "http"
 import { Server as IOServer, Socket } from "socket.io"
 import { randomUUID } from "crypto"
+// @ts-ignore - @koush/wrtc doesn't have proper TypeScript declarations
 import { RTCPeerConnection, RTCSessionDescription, RTCIceCandidate, MediaStream } from "@koush/wrtc"
 
 // Metrics collection system
@@ -68,7 +69,7 @@ function createPeerConnection(clientId: string, clientType: 'player' | 'viewer')
     
     const pc = new RTCPeerConnection(rtcConfig)
     
-    pc.onicecandidate = (event) => {
+    pc.onicecandidate = (event: any) => {
         if (event.candidate) {
             const client = allClients.get(clientId)
             if (client) {
@@ -96,7 +97,7 @@ function createPeerConnection(clientId: string, clientType: 'player' | 'viewer')
     
     // For players: receive their video stream
     if (clientType === 'player') {
-        pc.ontrack = (event) => {
+        pc.ontrack = (event: any) => {
             console.log(`📺 Received video track from player: ${clientId}`)
             const [stream] = event.streams
             const client = players.get(clientId)
@@ -123,7 +124,7 @@ async function relayStreamToViewers(playerId: string, stream: MediaStream) {
             console.log(`📤 Adding stream tracks to viewer ${viewerId}`)
             
             // Add all tracks from the player's stream to the viewer's peer connection
-            stream.getTracks().forEach(track => {
+            stream.getTracks().forEach((track: any) => {
                 viewer.peerConnection!.addTrack(track, stream)
             })
             
