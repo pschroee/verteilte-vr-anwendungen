@@ -56,8 +56,8 @@ launch_args = [
 - Solution: Implement adaptive waiting strategies based on page type (player vs. viewer) with fallback mechanisms
 
 **Problem 3: Metrics Collection from Live Pages**
-- Issue: Extracting real performance data from JavaScript VR applications
-- Solution: Use page.evaluate() to access browser performance APIs and custom window objects
+- Issue: Extracting reliable performance data from JavaScript VR applications while avoiding unreliable simulated metrics
+- Solution: Use page.evaluate() to access browser performance APIs (performance.memory, WebRTC getStats()) and custom window objects exposing real bandwidth metrics
 
 ### 3. Server Management (`src/server_manager.py`)
 
@@ -82,10 +82,11 @@ POST /metrics/stop?sessionId=uuid -> { complete metrics data }
 **Implementation Details**:
 - Session-based metrics to support concurrent tests
 - Real-time data collection every 1 second
-- Bandwidth tracking for all Socket.IO messages
-- WebRTC connection counting and video frame statistics
-- **Client-Server Specific**: WebRTC stats tracking via getStats() API for accurate video bandwidth
+- **Reliable Metrics Only**: WebRTC bandwidth via getStats(), server memory via process.memoryUsage(), connection counts
+- **Client-Server Specific**: WebRTC star topology with server-side video relay bandwidth tracking
+- **P2P Specific**: Direct peer-to-peer bandwidth measurement between browser instances
 - **Stream Multiplication Tracking**: Calculate P×V factor where P=players, V=viewers
+- **Excluded Unreliable Data**: No simulated latency, frame rate, or CPU metrics that cannot be accurately measured
 
 ### 4. Data Models (`src/models.py`)
 
@@ -95,15 +96,40 @@ The data models include built-in statistical analysis capabilities:
 
 ```python
 def calculate_comparison(self):
-    # T-tests for statistical significance
-    latency_ttest = stats.ttest_ind(p2p_latencies, cs_latencies)
+    # T-tests for statistical significance on reliable metrics only
+    bandwidth_ttest = stats.ttest_ind(p2p_bandwidth, cs_bandwidth)
+    memory_ttest = stats.ttest_ind(p2p_memory, cs_memory)
     
     # Effect sizes (Cohen's d) for practical significance
-    effect_size = cohens_d(p2p_latencies, cs_latencies)
+    bandwidth_effect_size = cohens_d(p2p_bandwidth, cs_bandwidth)
+    memory_effect_size = cohens_d(p2p_memory, cs_memory)
 ```
 
-**Challenge**: Ensuring statistical validity with real-world data variations
-**Solution**: Implemented proper hypothesis testing with significance levels, effect sizes, and confidence intervals
+**Challenge**: Ensuring statistical validity with real-world data variations while avoiding unreliable metrics
+**Solution**: Implemented proper hypothesis testing on measurable metrics only (bandwidth, memory, connections) with significance levels, effect sizes, and confidence intervals
+
+## Metrics Reliability and Data Quality
+
+### Transition from Simulated to Real Metrics
+
+**Previous Implementation Issues**:
+- Simulated latency values (fixed 10ms)
+- Placeholder frame rates (constant 30fps)
+- Fake CPU usage (static 20%)
+- Unreliable browser timing APIs for VR streaming context
+
+**Current Implementation (Real Metrics Only)**:
+- **WebRTC Bandwidth**: Actual video data throughput via `getStats()` API measuring `bytesSent`/`bytesReceived`
+- **Browser Memory**: Real JavaScript heap usage via `performance.memory.usedJSHeapSize`
+- **Server Memory**: Actual Node.js process memory via `process.memoryUsage()`
+- **Connection Rates**: Real WebSocket/WebRTC connection success/failure rates
+- **Video Stream Counts**: Live DOM queries counting active `<video>` elements
+
+**Quality Assurance Measures**:
+- All metrics sourced from browser/server APIs, not calculated or estimated
+- Zero fallback to simulated data when real metrics unavailable
+- Statistical analysis only performed on reliable, measurable data
+- Clear documentation of which metrics are excluded and why
 
 ## Technical Challenges and Solutions
 
@@ -125,11 +151,13 @@ def calculate_comparison(self):
 
 ### 3. Real-Time Metrics Collection
 
-**Challenge**: Collecting meaningful performance data from live VR applications
+**Challenge**: Collecting meaningful performance data from live VR applications without relying on unreliable simulated metrics
 **Solution**:
-- JavaScript evaluation to access browser performance APIs
-- Custom window objects in VR applications for metrics exposure
-- Server-side metrics collection via RESTful APIs
+- **Real WebRTC Bandwidth Tracking**: Actual video data throughput via WebRTC getStats() API
+- **Browser Memory Monitoring**: Real JavaScript heap usage from performance.memory API
+- **Connection Success Rates**: Actual WebSocket/WebRTC connection establishment tracking
+- **Server Memory Usage**: Real Node.js process memory metrics via process.memoryUsage()
+- **Excluded Unreliable Metrics**: Removed simulated latency, frame rate, and CPU usage that cannot be accurately measured from browser APIs
 
 ### 4. Concurrent Client Management
 

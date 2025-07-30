@@ -130,15 +130,18 @@ Unlike the Node.js version which uses simulated clients, this framework performs
 
 ### Metrics Collected
 
-The framework collects comprehensive performance metrics from both browser instances and server infrastructure:
+The framework collects **only reliable, measurable** performance metrics from both browser instances and server infrastructure:
 
-#### Client-Side Metrics
-- **Network Latency**: Real WebRTC connection timing and navigation performance
-- **Bandwidth Utilization**: Actual data throughput from WebSocket/WebRTC streams
-- **Frame Rate Performance**: Live canvas rendering rates from A-Frame VR scenes
-- **Browser Resource Usage**: Real CPU usage estimation and JavaScript heap memory
-- **Connection Stability**: Actual WebSocket/WebRTC connection success rates
+#### Client-Side Metrics (Real Data Only)
+- **WebRTC Bandwidth**: Actual video data throughput measured via WebRTC getStats() API
+- **Browser Memory Usage**: Real JavaScript heap memory usage from performance.memory API
+- **Connection Success Rates**: Actual WebSocket/WebRTC connection establishment rates
 - **Client Differentiation**: Separate metrics for players vs. video viewers
+
+#### Excluded Unreliable Metrics
+- ❌ **Latency**: Browser navigation timing not accurate for real-time VR streaming
+- ❌ **Frame Rate**: WebGL canvas FPS cannot be reliably measured from browser APIs
+- ❌ **CPU Usage**: Browser APIs don't provide accurate system CPU metrics
 
 #### Server-Side Metrics
 - **P2P Server Metrics**: Connected peers, WebRTC signaling messages, bandwidth throughput
