@@ -194,9 +194,16 @@ export default function ClientServerVideoPage() {
 
         // NEW: Handle WebRTC responses from server
         sock.on("webrtc-answer-from-server", async (data: { answer: RTCSessionDescriptionInit }) => {
+            console.log(`📨 Received WebRTC answer from server (connection exists: ${!!serverConnectionRef.current})`)
             if (serverConnectionRef.current) {
-                await serverConnectionRef.current.setRemoteDescription(new RTCSessionDescription(data.answer))
-                console.log(`📨 Received WebRTC answer from server`)
+                try {
+                    await serverConnectionRef.current.setRemoteDescription(new RTCSessionDescription(data.answer))
+                    console.log(`✅ Successfully set remote description from server`)
+                } catch (error) {
+                    console.error(`❌ Error setting remote description:`, error)
+                }
+            } else {
+                console.error(`❌ No server connection to set answer on!`)
             }
         })
 

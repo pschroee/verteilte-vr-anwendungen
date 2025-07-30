@@ -352,13 +352,18 @@ io.on("connection", (socket) => {
                     console.log(`📊 Event details:`, {
                         streams: event.streams.length,
                         track: event.track.kind,
-                        trackState: event.track.readyState
+                        trackState: event.track.readyState,
+                        trackId: event.track.id
                     })
                     const [stream] = event.streams
                     if (stream) {
                         console.log(`✅ Stream received with ${stream.getTracks().length} tracks`)
+                        console.log(`🎬 Stream ID: ${stream.id}`)
                         serverMediaStreams.set(socket.id, stream)
+                        console.log(`💾 Stored stream for player ${socket.id}, total streams: ${serverMediaStreams.size}`)
+                        
                         // Relay this stream to all viewers
+                        console.log(`📡 Attempting to relay stream to ${viewerWebRTCConnections.size} viewers`)
                         relayStreamToViewers(socket.id, stream)
                     } else {
                         console.error(`❌ No stream in ontrack event from player ${socket.id}`)
@@ -381,22 +386,36 @@ io.on("connection", (socket) => {
             }
 
             // Set remote description and create answer
+            console.log(`📥 Setting remote description for ${data.role}...`)
             await pc.setRemoteDescription(new RTCSessionDescription(data.offer))
+            console.log(`✅ Remote description set`)
+            
+            console.log(`📝 Creating answer for ${data.role}...`)
             const answer = await pc.createAnswer()
             await pc.setLocalDescription(answer)
+            console.log(`✅ Local description set`)
 
             // Send answer back to client
+            console.log(`📤 Sending answer back to ${data.role}...`)
             socket.emit('webrtc-answer-from-server', {
                 answer: answer
             })
+            console.log(`✅ Answer sent to ${data.role}`)
 
             console.log(`✅ WebRTC connection established with ${data.role}: ${socket.id}`)
+            
+            // Track connection state
+            pc.onconnectionstatechange = () => {
+                console.log(`🔌 ${data.role} ${socket.id} connection state: ${pc.connectionState}`)
+            }
             
             // If this is a viewer and we have existing streams, relay them after connection
             if (data.role === 'viewer') {
                 console.log(`👁️ Viewer connection established, checking for existing streams...`)
                 console.log(`📊 Current server media streams: ${serverMediaStreams.size}`)
                 console.log(`📋 Current players with streams:`, Array.from(serverMediaStreams.keys()))
+                console.log(`📊 Current active streams: ${activeStreams.size}`)
+                console.log(`📋 Active stream IDs:`, Array.from(activeStreams))
                 
                 if (serverMediaStreams.size > 0) {
                     console.log(`🎬 Relaying ${serverMediaStreams.size} existing streams to new viewer`)
