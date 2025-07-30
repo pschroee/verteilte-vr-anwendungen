@@ -10,6 +10,12 @@ export default function HomePage() {
             <div>
                 <Link to="/p2p-video">P2P Video - Player List</Link>
             </div>
+            <div>
+                <Link to="/clientserver-client">Client-Server Client</Link>
+            </div>
+            <div>
+                <Link to="/clientserver-video">Client-Server Video - Player List</Link>
+            </div>
         </div>
     )
 }
