@@ -18,10 +18,12 @@ interface MetricsData {
     activeStreams: number
     videoFrames: number
     webrtcConnections: number
+    playerMovementMessages: number
     bandwidth: {
         bytesIn: number
         bytesOut: number
         videoDataBytes: number
+        estimatedWebrtcVideoBytes: number
     }
     serverUptime: number
 }
@@ -41,11 +43,17 @@ let totalConnections = 0
 let totalDisconnections = 0
 let videoFrames = 0
 let webrtcConnections = 0
+let playerMovementMessages = 0
 let bytesIn = 0
 let bytesOut = 0
 let videoDataBytes = 0
+let estimatedWebrtcVideoBytes = 0
 const serverStartTime = Date.now()
 const activeSessions = new Map<string, MetricsSession>()
+
+// WebRTC video bandwidth estimation (typical VR streaming: ~2 Mbps)
+const WEBRTC_VIDEO_BYTES_PER_SECOND = (2 * 1000000) / 8 // 2 Mbps in bytes/second
+const activeWebrtcStreams = new Map<string, number>() // playerId -> start timestamp
 
 const httpServer = createServer((req, res) => {
     const url = new URL(req.url || '', `http://${req.headers.host}`)
@@ -111,6 +119,17 @@ let playerCounter = 1
 
 // Helper function to collect metrics
 function collectMetrics(): MetricsData {
+    // Update estimated WebRTC video data based on active streams
+    const currentTime = Date.now()
+    let totalEstimatedBytes = 0
+    
+    activeWebrtcStreams.forEach((startTime, playerId) => {
+        const durationSeconds = (currentTime - startTime) / 1000
+        totalEstimatedBytes += durationSeconds * WEBRTC_VIDEO_BYTES_PER_SECOND
+    })
+    
+    estimatedWebrtcVideoBytes = totalEstimatedBytes
+
     return {
         timestamp: Date.now(),
         connectedPlayers: Object.keys(players).length,
@@ -120,10 +139,12 @@ function collectMetrics(): MetricsData {
         activeStreams: activeStreams.size,
         videoFrames,
         webrtcConnections,
+        playerMovementMessages,
         bandwidth: {
             bytesIn,
             bytesOut,
-            videoDataBytes
+            videoDataBytes,
+            estimatedWebrtcVideoBytes
         },
         serverUptime: Date.now() - serverStartTime
     }
@@ -192,6 +213,7 @@ io.on("connection", (socket) => {
         if (players[socket.id]) {
             players[socket.id].position = pos
             socket.broadcast.emit("playerMoved", players[socket.id])
+            playerMovementMessages++
         }
     })
 
@@ -208,6 +230,8 @@ io.on("connection", (socket) => {
     socket.on("videoStreamStart", (data: { playerId: string }) => {
         if (players[socket.id]) {
             activeStreams.add(socket.id)
+            // Track WebRTC stream start time for bandwidth estimation
+            activeWebrtcStreams.set(socket.id, Date.now())
             console.log(`📹 Video stream started for player: ${players[socket.id].name} (${socket.id})`)
             
             // Notify all viewers about the new WebRTC stream and trigger viewer requests
@@ -230,6 +254,8 @@ io.on("connection", (socket) => {
     socket.on("videoStreamStop", (data: { playerId: string }) => {
         if (activeStreams.has(socket.id)) {
             activeStreams.delete(socket.id)
+            // Remove WebRTC stream tracking
+            activeWebrtcStreams.delete(socket.id)
             console.log(`📹 Video stream stopped for player: ${socket.id}`)
             
             // Notify all viewers that stream is no longer available
@@ -360,6 +386,8 @@ io.on("connection", (socket) => {
             // Clean up video stream if active
             if (activeStreams.has(socket.id)) {
                 activeStreams.delete(socket.id)
+                // Remove WebRTC stream tracking
+                activeWebrtcStreams.delete(socket.id)
                 console.log(`📹 Cleaned up video stream for disconnected player: ${socket.id}`)
                 
                 // Notify viewers that stream is no longer available
