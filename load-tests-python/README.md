@@ -130,14 +130,21 @@ Unlike the Node.js version which uses simulated clients, this framework performs
 
 ### Metrics Collected
 
-The framework collects comprehensive performance metrics from real browser instances:
+The framework collects comprehensive performance metrics from both browser instances and server infrastructure:
 
+#### Client-Side Metrics
 - **Network Latency**: Real WebRTC connection timing and navigation performance
 - **Bandwidth Utilization**: Actual data throughput from WebSocket/WebRTC streams
 - **Frame Rate Performance**: Live canvas rendering rates from A-Frame VR scenes
 - **Browser Resource Usage**: Real CPU usage estimation and JavaScript heap memory
 - **Connection Stability**: Actual WebSocket/WebRTC connection success rates
 - **Client Differentiation**: Separate metrics for players vs. video viewers
+
+#### Server-Side Metrics
+- **P2P Server Metrics**: Connected peers, WebRTC signaling messages, bandwidth throughput
+- **Client-Server Metrics**: Active players/viewers, video frame relay count, WebRTC connections
+- **Resource Utilization**: Server uptime, total connections/disconnections, data transfer volumes
+- **Real-Time Collection**: 1-second interval sampling with session-based data management
 
 ## 📈 Statistical Analysis
 
@@ -235,12 +242,34 @@ The ServerManager handles:
 await server_manager.start_servers_for_architecture('p2p')
 await server_manager.start_servers_for_architecture('clientserver')
 
+# Metrics collection
+await server_manager.start_all_metrics_collection()
+server_metrics = await server_manager.stop_all_metrics_collection()
+
 # Health checks and monitoring
 status = server_manager.are_servers_running()
 logs = await server_manager.get_server_logs('frontend')
 
 # Graceful cleanup
 await server_manager.stop_all_servers()
+```
+
+### Server Metrics API
+
+Each server (p2p-server and client-server) exposes a RESTful metrics collection API:
+
+```bash
+# Start metrics collection
+POST http://localhost:3001/metrics/start  # P2P Server
+POST http://localhost:3000/metrics/start  # Client-Server
+
+# Response: { "sessionId": "uuid", "message": "Metrics collection started" }
+
+# Stop collection and retrieve data
+POST http://localhost:3001/metrics/stop?sessionId=<uuid>
+POST http://localhost:3000/metrics/stop?sessionId=<uuid>
+
+# Response: Complete metrics data with timestamps and server stats
 ```
 
 ## 🐛 Troubleshooting
@@ -314,7 +343,14 @@ Here's what you can expect to see during test execution:
 📊 Starting metrics collection for player-1
 ✅ Client player-1 created successfully
 
+📊 Starting server metrics collection...
+📊 Started metrics collection for P2P Signaling Server: bd118402-...
+
 ⏱️ Running test for 180.0 seconds...
+
+📊 Stopping server metrics collection...
+📊 Stopped metrics collection for P2P Signaling Server: 180 data points
+📊 Collected 180 server metrics from p2p-server
 ✅ Test completed: 1847 metrics collected
 
 📊 medium_scale_10_clients Results:
@@ -322,6 +358,13 @@ Here's what you can expect to see during test execution:
    C-S: 28.1ms latency, 1.6 Mbps bandwidth
    Winner: Client-Server (13.3% improvement)
    Statistical significance: p=0.021 (significant)
+
+🖥️ SERVER METRICS
+P2P-SERVER:
+   Duration: 180.0s
+   Data Points: 180
+   Avg Connected Peers: 10.0
+   Total Signal Messages: 247
 
 💾 Results saved to results/raw_results_20250130_143052.json
 📄 Summary report saved to results/summary_20250130_143052.md
