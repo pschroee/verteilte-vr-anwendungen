@@ -202,6 +202,7 @@ export default function ClientServerVideoPage() {
         sock.on("playerStateUpdate", (data: { playerId: string; playerName?: string; position?: any }) => {
             console.log("📍 Player state update:", data)
             
+            // Update players state for position tracking
             setPlayers(prev => {
                 if (prev[data.playerId]) {
                     return {
@@ -215,6 +216,17 @@ export default function ClientServerVideoPage() {
                 }
                 return prev
             })
+            
+            // Update availablePlayers state for UI display (if name changed)
+            if (data.playerName) {
+                setAvailablePlayers(prev => {
+                    return prev.map(player => 
+                        player.id === data.playerId 
+                            ? { ...player, name: data.playerName }
+                            : player
+                    )
+                })
+            }
         })
 
         // Handle player disconnection
