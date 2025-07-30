@@ -28,6 +28,30 @@ export default function P2PVideoPage() {
     const socketRef = useRef<any>(null)
     const peersRef = useRef<Record<string, RTCPeerConnection>>({})
     const dataChannelsRef = useRef<Record<string, RTCDataChannel>>({})
+    // Queue for ICE candidates that arrive before remote description is set
+    const iceCandidateQueues = useRef<Record<string, RTCIceCandidateInit[]>>({})
+
+    // Helper function to process queued ICE candidates
+    const processQueuedIceCandidates = async (remoteId: string) => {
+        const pc = peersRef.current[remoteId]
+        const queue = iceCandidateQueues.current[remoteId]
+        
+        if (!pc || !queue || queue.length === 0) return
+        
+        console.log(`🧊 Processing ${queue.length} queued ICE candidates for ${remoteId}`)
+        
+        for (const candidate of queue) {
+            try {
+                await pc.addIceCandidate(new RTCIceCandidate(candidate))
+                console.log(`✅ Added queued ICE candidate for ${remoteId}`)
+            } catch (err) {
+                console.error("Error adding queued ICE candidate:", err)
+            }
+        }
+        
+        // Clear the queue
+        iceCandidateQueues.current[remoteId] = []
+    }
 
     useEffect(() => {
         // Capture ref values at effect start to avoid stale closure warnings
@@ -44,8 +68,14 @@ export default function P2PVideoPage() {
             }
 
             const createPeerConnection = (remoteId: string, isInitiator: boolean) => {
+                console.log(`🔗 Creating PeerConnection with ${remoteId}, isInitiator: ${isInitiator}`)
                 const pc = new RTCPeerConnection(iceConfig)
                 peersRef.current[remoteId] = pc
+                
+                // Initialize ICE candidate queue for this peer
+                if (!iceCandidateQueues.current[remoteId]) {
+                    iceCandidateQueues.current[remoteId] = []
+                }
 
                 // Create data channel for receiving player data
                 if (isInitiator) {
@@ -259,25 +289,90 @@ export default function P2PVideoPage() {
                         const desc = new RTCSessionDescription(signal.sdp)
 
                         if (desc.type === "offer") {
-                            await pc.setRemoteDescription(desc)
-                            const answer = await pc.createAnswer()
-                            await pc.setLocalDescription(answer)
+                            console.log(`📥 Received offer from ${remoteId}, current state: ${pc.signalingState}`)
+                            
+                            // Handle offer more gracefully
+                            if (pc.signalingState === "stable" && !pc.remoteDescription) {
+                                // Normal case - we're ready to receive an offer
+                                await pc.setRemoteDescription(desc)
+                                const answer = await pc.createAnswer()
+                                await pc.setLocalDescription(answer)
 
-                            const payload2: SignalPayload = {
-                                from: sock.id,
-                                to: remoteId,
-                                signal: { sdp: pc.localDescription },
+                                const payload2: SignalPayload = {
+                                    from: sock.id,
+                                    to: remoteId,
+                                    signal: { sdp: pc.localDescription },
+                                }
+                                sock.emit("signal", payload2)
+                                console.log(`📤 Sent answer to ${remoteId}`)
+                                
+                                // Process any queued ICE candidates
+                                await processQueuedIceCandidates(remoteId)
+                                
+                            } else if (pc.signalingState === "have-local-offer") {
+                                // Glare condition - both peers sent offers simultaneously
+                                console.log(`⚡ Glare condition with ${remoteId}, resolving...`)
+                                
+                                // Lower ID wins, higher ID restarts
+                                if (sock.id > remoteId) {
+                                    console.log(`🔄 Restarting connection (we have higher ID)`)
+                                    pc.close()
+                                    delete peersRef.current[remoteId]
+                                    iceCandidateQueues.current[remoteId] = []
+                                    
+                                    // Create new connection as non-initiator
+                                    pc = createPeerConnection(remoteId, false)
+                                    await pc.setRemoteDescription(desc)
+                                    const answer = await pc.createAnswer()
+                                    await pc.setLocalDescription(answer)
+
+                                    const payload2: SignalPayload = {
+                                        from: sock.id,
+                                        to: remoteId,
+                                        signal: { sdp: pc.localDescription },
+                                    }
+                                    sock.emit("signal", payload2)
+                                } else {
+                                    console.log(`⏳ Ignoring offer (we have lower ID, remote peer should restart)`)
+                                }
+                            } else {
+                                console.log(`⚠️ Ignoring offer - unexpected state: ${pc.signalingState}`)
                             }
-                            sock.emit("signal", payload2)
+                            
                         } else if (desc.type === "answer") {
-                            await pc.setRemoteDescription(desc)
+                            console.log(`📥 Received answer from ${remoteId}, current state: ${pc.signalingState}`)
+                            
+                            if (pc.signalingState === "have-local-offer") {
+                                await pc.setRemoteDescription(desc)
+                                console.log(`✅ Connection established with ${remoteId}`)
+                                
+                                // Process any queued ICE candidates
+                                await processQueuedIceCandidates(remoteId)
+                            } else {
+                                console.log(`⚠️ Ignoring answer - not waiting for one. State: ${pc.signalingState}`)
+                            }
                         }
                     }
+
                     if (signal.candidate) {
-                        await pc.addIceCandidate(new RTCIceCandidate(signal.candidate))
+                        // Queue ICE candidates if we don't have remote description yet
+                        if (pc.remoteDescription) {
+                            try {
+                                await pc.addIceCandidate(new RTCIceCandidate(signal.candidate))
+                                console.log(`🧊 Added ICE candidate from ${remoteId}`)
+                            } catch (err) {
+                                console.error("Error adding ICE candidate:", err)
+                            }
+                        } else {
+                            console.log(`📦 Queuing ICE candidate from ${remoteId} - no remote description yet`)
+                            if (!iceCandidateQueues.current[remoteId]) {
+                                iceCandidateQueues.current[remoteId] = []
+                            }
+                            iceCandidateQueues.current[remoteId].push(signal.candidate)
+                        }
                     }
                 } catch (err) {
-                    console.error("signal error", err)
+                    console.error(`❌ Signal handling error with ${remoteId}:`, err, "- State:", pc.signalingState)
                 }
             })
 
@@ -289,6 +384,10 @@ export default function P2PVideoPage() {
                     delete peersRef.current[peerId]
                     delete dataChannelsRef.current[peerId]
                 }
+                
+                // Clear ICE candidate queue
+                delete iceCandidateQueues.current[peerId]
+                
                 setConnectedPeers(prev => {
                     const newPeers = prev.filter(id => id !== peerId)
                     setConnectionStatus(newPeers.length > 0 ? `Connected to ${newPeers.length} peer(s)` : "Disconnected")
