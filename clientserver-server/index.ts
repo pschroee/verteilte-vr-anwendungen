@@ -106,8 +106,17 @@ function createPeerConnection(clientId: string, clientType: 'player' | 'viewer')
                 client.hasVideoStream = true
                 console.log(`✅ Stored video stream for player ${clientId}`)
                 
-                // Relay this stream to all viewers
-                relayStreamToViewers(clientId, stream)
+                // Notify all viewers about the stream mapping
+                viewers.forEach(viewer => {
+                    viewer.socket.emit("streamMetadata", {
+                        streamId: stream.id,
+                        playerId: clientId,
+                        playerName: client.name
+                    })
+                })
+                
+                // Add this stream to all existing viewers
+                addPlayerStreamToViewers(clientId, stream)
             }
         }
     }
@@ -115,34 +124,39 @@ function createPeerConnection(clientId: string, clientType: 'player' | 'viewer')
     return pc
 }
 
-// Helper function to relay a player's stream to all viewers
-async function relayStreamToViewers(playerId: string, stream: MediaStream) {
-    console.log(`📡 Relaying stream from player ${playerId} to ${viewers.size} viewers`)
+// Helper function to add a player's stream tracks to all viewers
+async function addPlayerStreamToViewers(playerId: string, stream: MediaStream) {
+    console.log(`📡 Adding stream tracks from player ${playerId} to ${viewers.size} viewers`)
     
     for (const [viewerId, viewer] of viewers) {
         if (viewer.peerConnection) {
-            console.log(`📤 Adding stream tracks to viewer ${viewerId}`)
+            console.log(`📤 Adding stream tracks from player ${playerId} to viewer ${viewerId}`)
             
             // Add all tracks from the player's stream to the viewer's peer connection
             stream.getTracks().forEach((track: any) => {
                 viewer.peerConnection!.addTrack(track, stream)
             })
-            
-            // Create and send offer to viewer
-            try {
-                const offer = await viewer.peerConnection.createOffer()
-                await viewer.peerConnection.setLocalDescription(offer)
-                
-                viewer.socket.emit("webrtc-offer", {
-                    playerId: playerId,
-                    offer: offer
-                })
-                
-                console.log(`📤 Sent WebRTC offer to viewer ${viewerId} for player ${playerId}`)
-            } catch (error) {
-                console.error(`❌ Error creating offer for viewer ${viewerId}:`, error)
-            }
         }
+    }
+}
+
+// Helper function to establish WebRTC offer-answer for a viewer (called once per viewer)
+async function establishViewerConnection(viewerId: string) {
+    const viewer = viewers.get(viewerId)
+    if (!viewer || !viewer.peerConnection) return
+    
+    try {
+        const offer = await viewer.peerConnection.createOffer()
+        await viewer.peerConnection.setLocalDescription(offer)
+        
+        viewer.socket.emit("webrtc-offer", {
+            playerId: "server", // All streams come from server
+            offer: offer
+        })
+        
+        console.log(`📤 Sent WebRTC offer to viewer ${viewerId}`)
+    } catch (error) {
+        console.error(`❌ Error creating offer for viewer ${viewerId}:`, error)
     }
 }
 
@@ -318,14 +332,28 @@ io.on("connection", (socket: Socket) => {
         socket.emit("playersUpdate", playerList)
         bytesOut += JSON.stringify(playerList).length
         
-        // If there are players with active streams, relay them to this new viewer
+        // Add streams from all active players to this new viewer
         for (const [playerId, player] of players) {
             if (player.receivedStream) {
-                console.log(`📡 Relaying existing stream from player ${playerId} to new viewer ${clientId}`)
-                relayStreamToViewers(playerId, player.receivedStream)
-                break // Only need to call once, it will handle all viewers
+                console.log(`📡 Adding existing stream from player ${playerId} to new viewer ${clientId}`)
+                // Each player's stream should be sent as a separate stream to the viewer
+                // This ensures the viewer receives separate ontrack events for each player
+                player.receivedStream.getTracks().forEach((track: any) => {
+                    // Use the original stream so the viewer gets separate streams per player
+                    clientInfo.peerConnection!.addTrack(track, player.receivedStream!)
+                })
+                
+                // Send stream metadata to this new viewer
+                socket.emit("streamMetadata", {
+                    streamId: player.receivedStream.id,
+                    playerId: playerId,
+                    playerName: player.name
+                })
             }
         }
+        
+        // Now establish the connection with all tracks added
+        establishViewerConnection(clientId)
     })
 
     // Handle video stream start notification from players

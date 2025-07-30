@@ -15,6 +15,7 @@ export default function ClientServerVideoPage() {
     const [connectionStatus, setConnectionStatus] = useState<string>("Connecting...")
     const [availablePlayers, setAvailablePlayers] = useState<PlayerInfo[]>([])
     const [videoStreams, setVideoStreams] = useState<Record<string, MediaStream>>({})
+    const [streamToPlayer, setStreamToPlayer] = useState<Record<string, string>>({})
     
     // Refs for server connection and single WebRTC connection to server
     const socketRef = useRef<any>(null)
@@ -34,17 +35,29 @@ export default function ClientServerVideoPage() {
         // Handle incoming video streams from server
         pc.ontrack = (event) => {
             console.log('📺 Received video track from server')
+            console.log('📺 Track event details:', {
+                streams: event.streams.length,
+                track: event.track.kind,
+                trackId: event.track.id,
+                streamIds: event.streams.map(s => s.id)
+            })
+            
             const [stream] = event.streams
             if (stream) {
                 const videoTracks = stream.getVideoTracks()
-                console.log(`📹 Stream details: ${videoTracks.length} video tracks from server`)
+                console.log(`📹 Stream details: ${videoTracks.length} video tracks, stream ID: ${stream.id}`)
                 
-                // For now, just add all streams - server will manage which player they come from
-                setVideoStreams(prev => ({
-                    ...prev,
-                    server: stream  // Use 'server' as key since all streams come from server
-                }))
-                console.log('✅ Video stream added from server')
+                // Use the stream ID as the key to ensure separate streams
+                const streamId = stream.id
+                
+                setVideoStreams(prev => {
+                    console.log(`🎬 Adding stream ${streamId}, previous streams:`, Object.keys(prev))
+                    return {
+                        ...prev,
+                        [streamId]: stream
+                    }
+                })
+                console.log(`✅ Video stream added with ID: ${streamId}`)
             }
         }
         
@@ -195,6 +208,15 @@ export default function ClientServerVideoPage() {
             }
         })
 
+        // Handle stream metadata from server
+        sock.on("streamMetadata", (data: { streamId: string; playerId: string; playerName: string }) => {
+            console.log("📋 Received stream metadata:", data)
+            setStreamToPlayer(prev => ({
+                ...prev,
+                [data.streamId]: data.playerName
+            }))
+        })
+
         // Handle ICE candidates from server
         sock.on("ice-candidate", async (data: { candidate: any }) => {
             console.log("🧊 Received ICE candidate from server")
@@ -233,6 +255,7 @@ export default function ClientServerVideoPage() {
             setPlayers({})
             setAvailablePlayers([])
             setVideoStreams({})
+            setStreamToPlayer({})
             
             sock.disconnect()
         }
@@ -335,8 +358,11 @@ export default function ClientServerVideoPage() {
                                     }}
                                 >
                                     <h4 style={{ margin: '0 0 10px 0', color: '#333' }}>
-                                        Video Stream from Server
+                                        {streamToPlayer[streamKey] || 'Unknown Player'}
                                     </h4>
+                                    <p style={{ margin: '0 0 10px 0', fontSize: '0.8em', color: '#666' }}>
+                                        Stream ID: {streamKey.substring(0, 8)}...
+                                    </p>
                                     <video
                                         autoPlay
                                         muted
