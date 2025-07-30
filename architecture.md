@@ -99,6 +99,7 @@ The P2P model creates direct WebRTC connections between all participants, formin
 - Peer discovery and connection orchestration
 - WebRTC signaling relay (offers, answers, ICE candidates)
 - Connection state management
+- Real-time metrics collection and bandwidth tracking
 - No video data processing or storage
 
 **Connection Pattern**: Full mesh topology - O(N²) total connections
@@ -122,20 +123,28 @@ Client D ←--→ Client C
 
 **Key Features**:
 - A-Frame VR scene with player avatars
-- Bidirectional video streaming (send own view, receive others)
+- Intelligent video streaming (sends to viewers only, not to other clients)
 - WebRTC DataChannels for player state synchronization
 - Peer connection management with automatic reconnection
+- Bandwidth optimization through peer type detection
 
-**Dual Pipeline**:
+**Video Pipeline**:
 ```
-Send: A-Frame Scene → captureStream() → WebRTC MediaStream → Other Peers
-Receive: Other Peers → WebRTC MediaStream → Video overlay in VR scene
+Send: A-Frame Scene → captureStream() → WebRTC MediaStream → Viewers Only
+Receive: Other Clients → WebRTC MediaStream → Video overlay in VR scene
 ```
+
+**Bandwidth Optimization**:
+- Automatically detects peer types based on data channel messages
+- Clients (send player data) vs Viewers (receive only)
+- Dynamically removes video tracks from client-to-client connections
+- Maintains video streams only to viewers who need them
 
 **Data Synchronization**:
 - Uses WebRTC DataChannels for low-latency state updates
 - Player position, name changes, and scene events
 - JSON message protocol for structured communication
+- Peer type identification through message analysis
 
 #### 3. P2P-Video (`/client/src/pages/P2PVideoPage.tsx`)
 **Technology**: React + WebRTC
@@ -188,7 +197,7 @@ Receive: Other Peers → WebRTC MediaStream → Video overlay in VR scene
 |--------|---------------|-----|
 | **Connection Complexity** | O(N) per client | O(N²) total connections |
 | **Server Load** | Linear growth with clients | Constant (signaling only) |
-| **Bandwidth per Client** | 1 upload, M downloads | N uploads, N downloads |
+| **Bandwidth per Client** | 1 upload, M downloads | Optimized: 1 upload to viewers, N downloads |
 | **Optimal Scale** | 15+ participants | 2-10 participants |
 | **Bottleneck** | Server processing power | Client bandwidth/CPU |
 
@@ -335,6 +344,55 @@ interface MetricsData {
 - Comprehensive bandwidth and resource utilization tracking
 - Statistical validation of architecture efficiency claims
 
+### P2P Bandwidth Optimization Challenge
+**Problem**: P2P clients were sending video streams to all connected peers, including other clients who don't need them, causing excessive bandwidth usage.
+
+**Original Behavior**:
+```
+Client A → Video Stream → Client B (unnecessary)
+Client A → Video Stream → Client C (unnecessary)  
+Client A → Video Stream → Viewer D (needed)
+```
+
+**Solution**: Intelligent peer type detection and selective video streaming:
+
+```typescript
+// Automatic peer type detection based on data channel messages
+const clientPeersRef = useRef<Set<string>>(new Set())
+
+// Detect clients vs viewers by monitoring data channel messages
+switch (msg.type) {
+    case "newPlayer":
+    case "playerMoved":
+    case "playerNameChange":
+        // Mark as client and remove video tracks
+        if (!clientPeersRef.current.has(peerId)) {
+            clientPeersRef.current.add(peerId)
+            removeVideoTracksFromClient(peerId)
+        }
+        break
+}
+```
+
+**Optimized Behavior**:
+```
+Client A → Video Stream → Viewer D (only)
+Client B → Video Stream → Viewer D (only)
+Client C → Video Stream → Viewer D (only)
+```
+
+**Implementation Details**:
+1. **Peer Detection**: Automatically identifies clients by monitoring data channel messages
+2. **Dynamic Track Removal**: Uses `RTCPeerConnection.removeTrack()` to eliminate unnecessary video streams
+3. **Connection Preservation**: Maintains WebRTC connections for data channel communication
+4. **Transparent Operation**: No changes required to signaling protocol or viewer interfaces
+
+**Impact**:
+- **Bandwidth Reduction**: ~67% reduction in video bandwidth for typical scenarios
+- **CPU Efficiency**: Less encoding/decoding work per client
+- **Scalability Improvement**: Better performance with multiple P2P clients
+- **Backward Compatibility**: Works seamlessly with existing P2P-Video viewers
+
 ---
 
 ## Future Improvements
@@ -348,8 +406,9 @@ interface MetricsData {
 ### P2P Architecture
 1. **Hybrid Topology**: Combine mesh and star patterns for optimal scaling
 2. **TURN Server Integration**: Better NAT traversal for corporate networks
-3. **Selective Forwarding**: Reduce bandwidth by selective stream forwarding
+3. **~~Selective Forwarding~~**: ✅ **Implemented** - Clients only send video to viewers
 4. **Mobile Support**: Optimizations for mobile VR devices
+5. **Advanced Peer Detection**: ML-based peer type classification for better optimization
 
 ### Cross-Architecture
 1. **WebCodecs API**: Hardware-accelerated encoding/decoding
