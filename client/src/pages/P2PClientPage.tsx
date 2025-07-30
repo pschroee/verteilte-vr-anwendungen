@@ -36,6 +36,8 @@ export default function P2PClientPage() {
     const socketRef = useRef<any>(null)
     // Queue for ICE candidates that arrive before remote description is set
     const iceCandidateQueues = useRef<Record<string, RTCIceCandidateInit[]>>({})
+    // Ref to track current player ID for cleanup
+    const myIdRef = useRef<string | null>(null)
 
     // ──────────────────────────────────────────────────────────────────────────
     // 1) ICE-Konfiguration
@@ -268,6 +270,7 @@ export default function P2PClientPage() {
         sock.on("connect", () => {
             const selfId = sock.id
             setMyId(selfId)
+            myIdRef.current = selfId
             console.log("✅ Signalisierungs-Socket verbunden, myId =", selfId)
 
             const defaultName = `Spieler-${selfId.substring(0, 4)}`
@@ -472,7 +475,34 @@ export default function P2PClientPage() {
             })
         })
 
+        // Add beforeunload listener to handle page refresh/close
+        const handleBeforeUnload = () => {
+            if (myIdRef.current) {
+                const disconnectMsg: ChannelMessage = {
+                    type: "playerDisconnected",
+                    id: myIdRef.current
+                }
+                Object.values(dataChannelsRef.current).forEach((dc) => {
+                    if (dc.readyState === "open") {
+                        try {
+                            dc.send(JSON.stringify(disconnectMsg))
+                        } catch {
+                            /* ignore */
+                        }
+                    }
+                })
+            }
+        }
+        
+        window.addEventListener('beforeunload', handleBeforeUnload)
+
         return () => {
+            // Remove beforeunload listener
+            window.removeEventListener('beforeunload', handleBeforeUnload)
+            
+            // Send disconnect message to all connected peers before cleanup
+            handleBeforeUnload()
+            
             sock.disconnect()
             // eslint-disable-next-line react-hooks/exhaustive-deps
             Object.values(dataChannelsRef.current).forEach((dc) => {
