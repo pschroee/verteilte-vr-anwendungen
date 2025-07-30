@@ -142,7 +142,11 @@ The framework collects comprehensive performance metrics from both browser insta
 
 #### Server-Side Metrics
 - **P2P Server Metrics**: Connected peers, WebRTC signaling messages, bandwidth throughput
-- **Client-Server Metrics**: Active players/viewers, video frame relay count, WebRTC connections
+- **Client-Server WebRTC Relay**: Star topology metrics with stream multiplication tracking
+  - Active players/viewers connected via WebRTC to server
+  - WebRTC video frame statistics from server-side peer connections
+  - Stream multiplication factor calculation (Players × Viewers)
+  - Server WebRTC bandwidth utilization vs Socket.IO signaling
 - **Resource Utilization**: Server uptime, total connections/disconnections, data transfer volumes
 - **Real-Time Collection**: 1-second interval sampling with session-based data management
 
@@ -537,11 +541,12 @@ This Python load testing framework is part of a comprehensive VR video streaming
 - Low latency but high client bandwidth requirements
 - Best for small groups (2-10 clients)
 
-**Client-Server Architecture** (Centralized Relay)
-- Video streams relayed through central server
-- Linear connection scaling (N connections)
-- Higher latency but predictable bandwidth per client
-- Best for large groups (15+ clients)
+**Client-Server Architecture** (WebRTC Star Topology)
+- Video streams relayed through central WebRTC relay server
+- Linear connection scaling (N connections total, P×V streams processed)
+- Server processes N×M streams where N=players, M=viewers
+- Higher latency but only server needs to scale for more users
+- Best for large groups (15+ clients) where "only the server grows"
 
 ### Academic Research Goals
 

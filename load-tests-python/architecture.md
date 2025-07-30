@@ -65,8 +65,8 @@ launch_args = [
 
 The server manager handles three different Node.js servers:
 - **Frontend Dev Server** (Vite on port 5173): Serves the React VR client
-- **P2P Signaling Server** (port 3001): WebRTC peer-to-peer signaling
-- **Client-Server Relay** (port 3000): Centralized video relay
+- **P2P Signaling Server** (port 3001): WebRTC peer-to-peer mesh signaling only
+- **Client-Server WebRTC Relay** (port 3000): WebRTC star topology with server-side video relay
 
 #### Server Metrics Integration
 
@@ -84,6 +84,8 @@ POST /metrics/stop?sessionId=uuid -> { complete metrics data }
 - Real-time data collection every 1 second
 - Bandwidth tracking for all Socket.IO messages
 - WebRTC connection counting and video frame statistics
+- **Client-Server Specific**: WebRTC stats tracking via getStats() API for accurate video bandwidth
+- **Stream Multiplication Tracking**: Calculate P×V factor where P=players, V=viewers
 
 ### 4. Data Models (`src/models.py`)
 
