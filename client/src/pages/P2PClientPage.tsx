@@ -369,7 +369,19 @@ export default function P2PClientPage() {
                     // Log current senders for debugging
                     const senders = pc.getSenders()
                     const videoSenders = senders.filter(s => s.track && s.track.kind === 'video')
+                    const totalConnections = Object.keys(peersRef.current).length
                     console.log(`📊 ${remoteId} has ${videoSenders.length} video senders, ${senders.length} total senders`)
+                    console.log(`🌐 Total active peer connections: ${totalConnections}`)
+                    
+                    // Additional debugging for 4+ connections
+                    if (totalConnections >= 4) {
+                        console.log(`⚠️ WARNING: 4+ connections detected, checking all peer states:`)
+                        Object.entries(peersRef.current).forEach(([id, peer]) => {
+                            const peerSenders = peer.getSenders()
+                            const peerVideoSenders = peerSenders.filter(s => s.track && s.track.kind === 'video')
+                            console.log(`  - ${id.substring(0, 8)}: ${peer.connectionState}, ${peerVideoSenders.length} video tracks`)
+                        })
+                    }
                 }
             }
 
@@ -749,6 +761,16 @@ export default function P2PClientPage() {
                 // Add stream to ALL existing peer connections (will be removed from clients later)
                 const connectionCount = Object.keys(peersRef.current).length
                 console.log(`📺 Canvas stream ready, adding to ${connectionCount} existing connections`)
+                
+                // Check canvas stream health
+                const tracks = stream.getTracks()
+                const canvasVideoTrack = tracks.find(t => t.kind === 'video')
+                if (canvasVideoTrack) {
+                    console.log(`📹 Canvas video track state: ${canvasVideoTrack.readyState}, enabled: ${canvasVideoTrack.enabled}`)
+                    if (connectionCount >= 4) {
+                        console.log(`⚠️ WARNING: Adding canvas stream to ${connectionCount} connections (4+ detected)`)
+                    }
+                }
                 
                 Object.entries(peersRef.current).forEach(([peerId, pc]) => {
                     // Check if this connection already has video tracks

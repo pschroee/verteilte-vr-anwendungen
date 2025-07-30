@@ -232,6 +232,15 @@ export default function P2PVideoPage() {
                     console.log('📺 Received video track from:', remoteId)
                     const [stream] = event.streams
                     if (stream) {
+                        const videoTracks = stream.getVideoTracks()
+                        const totalStreams = Object.keys(videoStreams).length
+                        console.log(`📹 Stream details: ${videoTracks.length} video tracks, total streams will be: ${totalStreams + 1}`)
+                        
+                        if (totalStreams >= 3) {
+                            console.log(`⚠️ WARNING: Receiving 4+ video streams, this might cause issues`)
+                            console.log(`📊 Current streams:`, Object.keys(videoStreams))
+                        }
+                        
                         setVideoStreams(prev => ({
                             ...prev,
                             [remoteId]: stream
