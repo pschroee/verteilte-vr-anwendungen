@@ -15,7 +15,9 @@ This project implements a P2P VR video streaming architecture:
 - **Socket.IO client** for real-time communication
 - **Pages**:
   - `/p2p-client` - P2P VR player interface
-  - `/p2p-video` - P2P video viewer interface
+  - `/p2p-video` - P2P video viewer interface  
+  - `/clientserver-client` - Client-server VR player interface
+  - `/clientserver-video` - Client-server video viewer interface
 - **Real-time video capture**: WebGL canvas → ImageCapture API → 30 FPS transmission
 
 ### 2. P2P Signaling Server (`/p2p-server/`)
@@ -24,7 +26,14 @@ This project implements a P2P VR video streaming architecture:
 - **Purpose**: WebRTC signaling only (not video relay)
 - **Connections**: N×(N-1)/2 direct client connections
 
-### 3. Load Testing Framework (`/load-tests/`)
+### 3. Client-Server Backend (`/clientserver-server/`)
+- **Node.js + TypeScript + Socket.IO + WebRTC**
+- **Port**: 3000
+- **Purpose**: True server relay - ALL data flows through server via WebRTC star topology
+- **Connections**: Linear N connections (star topology)
+- **WebRTC**: Server-side WebRTC using @koush/wrtc for video stream relay
+
+### 4. Load Testing Framework (`/load-tests/`)
 - **Academic-quality performance comparison framework**
 - **Puppeteer-based automated testing**
 - **Statistical analysis with publication-ready reports**
@@ -48,8 +57,9 @@ imageCapture.grabFrame().then((imageBitmap: ImageBitmap) => {
 
 #### Frame Processing Pipeline
 - **P2P**: Canvas → MediaStream → WebRTC → Direct video display
-- **Frame Rate**: 30 FPS for both architectures
-- **Resolution**: 640×480 with 80% JPEG quality
+- **Client-Server**: Canvas → MediaStream → WebRTC → Server → WebRTC → Canvas display
+- **Frame Rate**: 30 FPS for P2P, 50ms position updates for both architectures
+- **Resolution**: Both architectures use MediaStream, ClientServer relays via server WebRTC
 
 ### Server Architecture Details
 
@@ -57,6 +67,14 @@ imageCapture.grabFrame().then((imageBitmap: ImageBitmap) => {
 - **Signaling Only**: WebRTC offer/answer/ICE candidate relay
 - **No Video Processing**: Direct peer-to-peer connections
 - **Connection Logic**: Deterministic initiation based on socket ID comparison
+
+#### ClientServer Server (`/clientserver-server/index.ts`)
+- **Architecture**: WebRTC star topology - clients/viewers connect only to server via WebRTC
+- **Features**: Player/viewer registration, position/name broadcasting, WebRTC stream relay
+- **Video Flow**: Client WebRTC → Server → Viewer WebRTC (no direct client-viewer connections)
+- **Topology**: Pure star - server acts as WebRTC media relay center
+- **Implementation**: Uses @koush/wrtc for server-side WebRTC peer connections
+- **Scaling**: Linear O(N) connections vs quadratic O(N²) in P2P
 
 ## Load Testing Framework
 

@@ -18,68 +18,68 @@ The Client-Server model uses a centralized server to relay video streams from pl
 
 ### Components
 
-#### 1. Server (`/server/` - Port 3000)
-**Technology**: Node.js + Socket.IO + WebRTC signaling
-**Role**: Central video relay hub and player state management
+#### 1. ClientServer-Server (`/clientserver-server/` - Port 3000)
+**Technology**: Node.js + Socket.IO + @koush/wrtc + WebRTC
+**Role**: Central WebRTC relay hub and player state management
 
 **Key Responsibilities**:
-- Player/viewer registration and lifecycle management
-- WebRTC signaling relay between players and viewers
+- Player/viewer registration and lifecycle management  
+- Server-side WebRTC peer connections with all clients
+- Video stream relay from players to viewers through server
 - Player state synchronization (position, name changes)
 - Stream availability notifications
 - Health monitoring endpoint (`/health`)
 
-**Connection Pattern**: Star topology - O(N) connections per client
+**Connection Pattern**: True WebRTC star topology - O(N) connections total
 ```
-Player 1 ────┐
-Player 2 ────┤
-Player 3 ────┼─── SERVER ───┬─── Viewer 1
-...          │              ├─── Viewer 2
-Player N ────┘              └─── Viewer M
+Player 1 ←WebRTC→ ┐
+Player 2 ←WebRTC→ ┤
+Player 3 ←WebRTC→ ┼─ SERVER ─┬─ WebRTC→ Viewer 1
+...               │          ├─ WebRTC→ Viewer 2  
+Player N ←WebRTC→ ┘          └─ WebRTC→ Viewer M
 ```
 
 **WebRTC Flow**:
-1. Players register and notify server of video stream availability
-2. Server triggers `viewer-request-stream` events to players for each viewer
-3. Players create WebRTC offers and send to server
-4. Server relays offers to viewers
-5. Viewers create answers and send back through server
-6. Direct WebRTC connection established for video transmission
+1. Players register and create WebRTC connection to server
+2. Players send video streams directly to server via WebRTC
+3. Viewers register and create WebRTC connection to server
+4. Server relays video streams from players to viewers via WebRTC
+5. No direct connections between players and viewers
 
 #### 2. ClientServer-Client (`/client/src/pages/ClientServerClientPage.tsx`)
 **Technology**: React + A-Frame + WebRTC + Socket.IO
-**Role**: VR player interface that captures and broadcasts VR scenes
+**Role**: VR player interface that captures and broadcasts VR scenes to server only
 
 **Key Features**:
 - A-Frame VR scene rendering with camera controls
 - Canvas capture using `HTMLCanvasElement.captureStream(30)`
-- WebRTC MediaStream transmission to viewers via server signaling
+- Single WebRTC MediaStream transmission to server only
 - Player state management (position, name)
-- Multiple simultaneous viewer connection handling
+- Server-mediated WebRTC connection setup
 
 **Video Pipeline**:
 ```
-A-Frame Scene → WebGL Canvas → captureStream() → WebRTC MediaStream → Viewers
+A-Frame Scene → WebGL Canvas → captureStream() → WebRTC MediaStream → Server
 ```
 
 **Connection Management**:
-- Maintains Map of viewer connections (`viewerConnections`)
-- Creates separate RTCPeerConnection for each viewer
-- Handles ICE candidates and SDP offer/answer exchange
+- Single RTCPeerConnection to server (`serverPeerConnectionRef`)
+- No direct connections to viewers
+- All signaling handled through server Socket.IO
 
 #### 3. ClientServer-Video (`/client/src/pages/ClientServerVideoPage.tsx`)
 **Technology**: React + WebRTC + Socket.IO
-**Role**: Viewer interface for watching multiple player streams
+**Role**: Viewer interface for watching server-relayed player streams
 
 **Key Features**:
-- Receives WebRTC MediaStreams from multiple players
+- Receives WebRTC MediaStreams from server only
 - Native HTML5 `<video>` element display
 - Real-time bandwidth monitoring
 - Player list management and stream availability tracking
 
 **Reception Pipeline**:
 ```
-WebRTC MediaStream → pc.ontrack → <video> element → User display
+Server → WebRTC MediaStream → pc.ontrack → <video> element → User display
 ```
 
 ---
@@ -205,21 +205,22 @@ Receive: Other Clients → WebRTC MediaStream → Video overlay in VR scene
 
 | Aspect | Client-Server | P2P |
 |--------|---------------|-----|
-| **Connection Complexity** | O(N) per client | O(N²) total connections |
-| **Server Load** | Linear growth with clients | Constant (signaling only) |
-| **Bandwidth per Client** | 1 upload, M downloads | Optimized: 1 upload to viewers, N downloads |
+| **Connection Complexity** | O(N) total WebRTC connections | O(N²) total connections |
+| **Server Load** | Linear growth with WebRTC relaying | Constant (signaling only) |
+| **Bandwidth per Client** | 1 WebRTC upload to server | N WebRTC connections to peers |
+| **Video Routing** | Server relays all streams | Direct peer-to-peer streams |
 | **Optimal Scale** | 15+ participants | 2-10 participants |
-| **Bottleneck** | Server processing power | Client bandwidth/CPU |
+| **Bottleneck** | Server WebRTC processing | Client bandwidth/CPU |
 
 ### Performance Characteristics
 
 | Metric | Client-Server | P2P |
 |--------|---------------|-----|
-| **Latency** | Higher (server relay) | Lower (direct connections) |
+| **Latency** | Higher (WebRTC via server) | Lower (direct WebRTC) |
 | **Quality** | Consistent (server-controlled) | Variable (peer-dependent) |
 | **Reliability** | Single point of failure | Resilient to individual failures |
-| **CPU Usage** | Low client, high server | High client, low server |
-| **Network Efficiency** | Optimized routing | May use suboptimal paths |
+| **CPU Usage** | Low client, high server WebRTC | High client WebRTC, low server |
+| **Network Efficiency** | Star topology routing | May use suboptimal mesh paths |
 
 ### Use Cases
 
@@ -229,6 +230,8 @@ Receive: Other Clients → WebRTC MediaStream → Video overlay in VR scene
 - **Controlled environments** with reliable server infrastructure
 - **Professional streaming** with quality guarantees
 - **Moderated content** requiring central oversight
+- **Simplified client logic** (single server connection)
+- **Centralized bandwidth management**
 
 #### P2P Ideal For:
 - **Small groups** (2-10 participants)
