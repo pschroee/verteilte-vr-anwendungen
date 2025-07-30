@@ -8,12 +8,12 @@ Universitätsprojekt für das Modul **"Distributed Multimedia Application"**
 
 Dieses Projekt implementiert und vergleicht zwei fundamentale Architekturen für verteilte VR-Video-Streaming-Anwendungen:
 
-- **🌐 Client-Server-Architektur**: Zentralisierte WebRTC-Stern-Topologie mit Server-basierter Video-Weiterleitung
-- **🔗 P2P-Architektur**: Direkte WebRTC-Mesh-Verbindungen zwischen allen Teilnehmern
+- **Client-Server-Architektur**: Zentralisierte WebRTC-Stern-Topologie mit Server-basierter Video-Weiterleitung
+- **P2P-Architektur**: Direkte WebRTC-Mesh-Verbindungen zwischen allen Teilnehmern
 
 Beide Architekturen streamen Live-WebGL/A-Frame-VR-Szenen zwischen Nutzern in Echtzeit und werden durch ein **akademisches Load-Testing-Framework** mit statistischer Analyse verglichen.
 
-## 🏗️ Systemarchitektur
+## Systemarchitektur
 
 ### Client-Server-Architektur (Port 3000)
 ```
@@ -41,7 +41,7 @@ Client D ←──→ Client C ←──┘
 - **Technologie**: WebRTC DataChannels + MediaStreams
 - **Optimal für**: Kleine Gruppen (2-10 Teilnehmer), niedrige Latenz
 
-## 🛠️ Technologie-Stack
+## Technologie-Stack
 
 | Komponente | Technologie | Zweck |
 |------------|-------------|-------|
@@ -53,7 +53,7 @@ Client D ←──→ Client C ←──┘
 | **Load Testing** | Python + Playwright | Echte Browser-Automatisierung |
 | **Statistik** | SciPy | T-Tests, Effektgrößen, Konfidenzintervalle |
 
-## 📊 Forschungs-Framework
+## Forschungs-Framework
 
 ### Load-Testing-Suite
 Das Projekt beinhaltet ein **akademisches Load-Testing-Framework** mit 8 optimierten Testszenarien:
@@ -71,13 +71,13 @@ Das Projekt beinhaltet ein **akademisches Load-Testing-Framework** mit 8 optimie
 
 ### Metriken-Erfassung
 **Nur verlässliche, messbare Daten**:
-- ✅ **WebRTC-Bandbreite**: Echte Video-Durchsatzraten via `getStats()` API
-- ✅ **Browser-Speicher**: Reale JavaScript-Heap-Nutzung via `performance.memory`
-- ✅ **Server-Speicher**: Node.js-Prozess-Speicher via `process.memoryUsage()`
-- ✅ **Verbindungsraten**: Echte WebSocket/WebRTC-Verbindungserfolgsraten
-- ❌ **Ausgeschlossen**: Simulierte Latenz, Frame-Rate, CPU-Nutzung (unzuverlässig)
+- **WebRTC-Bandbreite**: Echte Video-Durchsatzraten via `getStats()` API
+- **Browser-Speicher**: Reale JavaScript-Heap-Nutzung via `performance.memory`
+- **Server-Speicher**: Node.js-Prozess-Speicher via `process.memoryUsage()`
+- **Verbindungsraten**: Echte WebSocket/WebRTC-Verbindungserfolgsraten
+- **Ausgeschlossen**: Simulierte Latenz, Frame-Rate, CPU-Nutzung (unzuverlässig)
 
-## 🚀 Installation und Ausführung
+## Installation und Ausführung
 
 ### Voraussetzungen
 - Node.js v18+
@@ -121,7 +121,7 @@ python main.py single --scenario basic_comparison --architecture p2p
 python main.py single --scenario viewer_heavy --architecture clientserver
 ```
 
-## 🎮 Anwendung verwenden
+## Anwendung verwenden
 
 ### P2P-Modus
 1. **Spieler**: `http://localhost:5173/p2p-client` - VR-Szene mit Kamera-Steuerung
@@ -131,7 +131,7 @@ python main.py single --scenario viewer_heavy --architecture clientserver
 1. **Spieler**: `http://localhost:5173/clientserver-client` - VR-Szene, Stream zum Server
 2. **Zuschauer**: `http://localhost:5173/clientserver-video` - Server-weitergeleitete Streams
 
-## 📈 Forschungsergebnisse
+## Forschungsergebnisse
 
 ### Skalierungscharakteristika
 
@@ -156,7 +156,7 @@ python main.py single --scenario viewer_heavy --architecture clientserver
 3. **Ressourcen-Nutzung**: P2P verteilt Last, Client-Server zentralisiert sie
 4. **Latenz vs. Skalierbarkeit**: P2P niedriger Latenz, Client-Server bessere Skalierung
 
-## 🔬 Technische Herausforderungen & Lösungen
+## Technische Herausforderungen & Lösungen
 
 ### WebGL-Canvas-Capture
 **Problem**: Standard `canvas.drawImage()` kann keine Live-WebGL-Inhalte erfassen
@@ -174,7 +174,7 @@ python main.py single --scenario viewer_heavy --architecture clientserver
 **Problem**: Zuschauer müssen mehrere Spieler-Video-Streams gleichzeitig mit Identifikation anzeigen
 **Lösung**: Stream-Metadaten-System für Spieler-Identifikation und Echtzeit-Updates
 
-## 📁 Projektstruktur
+## Projektstruktur
 
 ```
 verteilte-vr-anwendungen/
@@ -203,7 +203,7 @@ verteilte-vr-anwendungen/
 └── README.md                  # Diese Datei
 ```
 
-## 📚 Akademische Qualität
+## Akademische Qualität
 
 ### Statistische Analyse
 - **T-Tests**: Statistische Signifikanz-Prüfung (α = 0.05)
@@ -217,7 +217,7 @@ verteilte-vr-anwendungen/
 - **Verlässliche Metriken**: Nur messbare, reproduzierbare Daten
 - **Publikations-Quality**: Geeignet für Peer-Review-Forschung
 
-## 🎯 Universitäts-Kontext
+## Universitäts-Kontext
 
 ### Modul: Distributed Multimedia Application
 **Forschungsfragen**:
@@ -232,7 +232,7 @@ verteilte-vr-anwendungen/
 - Statistische Analyse und Bewertung
 - Skalierbarkeits- und Performance-Studien
 
-## 📊 Generierte Berichte
+## Generierte Berichte
 
 Das Framework erzeugt automatisch:
 - **JSON**: Rohdaten für statistische Software (R, Python, SPSS)

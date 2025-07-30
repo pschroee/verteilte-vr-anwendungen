@@ -1,290 +1,258 @@
-# Load Testing Architecture and Implementation
+# Load Testing Architektur und Implementierung
 
-This document details the technical architecture, implementation challenges, and solutions for the Python VR load testing framework.
+Dieses Dokument beschreibt die technische Architektur, Implementierungsherausforderungen und Lösungen für das Python VR Load Testing Framework.
 
-## System Overview
+## Systemüberblick
 
-The Python load testing framework is designed to perform comprehensive performance analysis of VR video streaming architectures through real browser automation and server metrics collection.
+Das Python Load Testing Framework ist darauf ausgelegt, umfassende Performanceanalysen von VR-Video-Streaming-Architekturen durch echte Browser-Automatisierung und Server-Metriken-Sammlung durchzuführen.
 
-### Core Design Principles
+### Grundlegende Designprinzipien
 
-1. **Real-World Validity**: Use actual browser instances instead of simulated clients
-2. **Statistical Rigor**: Implement proper academic-quality statistical analysis
-3. **Dual Architecture Support**: Test both P2P and Client-Server streaming approaches
-4. **Comprehensive Metrics**: Collect both client-side and server-side performance data
-5. **Scalable Testing**: Support concurrent testing with 2-30+ clients
+1. **Realitätsnähe**: Verwendung tatsächlicher Browser-Instanzen anstelle simulierter Clients
+2. **Statistische Strenge**: Implementierung ordnungsgemäßer akademischer statistischer Analyse
+3. **Dual-Architektur-Unterstützung**: Testen sowohl von P2P- als auch Client-Server-Streaming-Ansätzen
+4. **Umfassende Metriken**: Sammlung sowohl client-seitiger als auch server-seitiger Performance-Daten
+5. **Skalierbare Tests**: Unterstützung gleichzeitiger Tests mit 2-30+ Clients
 
-## Architecture Components
+## Architektur-Komponenten
 
-### 1. Test Orchestration Layer (`main.py`)
+### 1. Test-Orchestrierungs-Schicht (`main.py`)
 
-The orchestration layer coordinates the entire testing process and handles:
+Die Orchestrierungs-Schicht koordiniert den gesamten Testprozess und verwaltet:
 
-- **CLI Interface**: Argparse-based command parsing with support for single tests and comparisons
-- **Scenario Management**: Loading and executing test scenarios from JSON configuration
-- **Results Coordination**: Aggregating client and server metrics into comprehensive reports
-- **Error Recovery**: Graceful handling of test failures and cleanup operations
+- **CLI-Schnittstelle**: Argparse-basierte Kommando-Parsing mit Unterstützung für Einzeltests und Vergleiche
+- **Szenario-Management**: Laden und Ausführen von Test-Szenarien aus JSON-Konfiguration
+- **Ergebnis-Koordination**: Aggregation von Client- und Server-Metriken in umfassende Berichte
+- **Fehlerbehandlung**: Elegante Behandlung von Test-Fehlern und Aufräum-Operationen
 
-**Key Challenge Solved**: Coordinating multiple asynchronous processes (browsers, servers, metrics collection) while maintaining proper error recovery and resource cleanup.
+**Gelöste Hauptherausforderung**: Koordination mehrerer asynchroner Prozesse (Browser, Server, Metriken-Sammlung) bei gleichzeitiger Aufrechterhaltung ordnungsgemäßer Fehlerbehandlung und Ressourcen-Aufräumung.
 
-### 2. Browser Management (`src/browser_manager.py`)
+### 2. Browser-Management (`src/browser_manager.py`)
 
-#### Technical Implementation
+#### Technische Implementierung
 
-The browser manager uses Playwright to create isolated browser instances for each VR client:
+Das Browser-Management verwendet Playwright zur Erstellung isolierter Browser-Instanzen für jeden VR-Client:
 
 ```python
-# Separate browser instances per client for complete isolation
+# Separate Browser-Instanzen pro Client für vollständige Isolation
 browser = await playwright_instance.chromium.launch(**launch_options)
 self.browsers[client_id] = browser
 
-# Hardware acceleration for WebGL VR rendering
+# Hardware-Beschleunigung für WebGL VR-Rendering
 launch_args = [
     '--enable-gpu', '--enable-webgl', '--enable-webgl2',
     '--use-angle=gl', '--enable-accelerated-2d-canvas'
 ]
 ```
 
-#### Problems and Solutions
+#### Probleme und Lösungen
 
-**Problem 1: WebGL VR Scene Rendering**
-- Issue: Standard headless browsers don't support WebGL acceleration
-- Solution: Force hardware acceleration with specific Chromium flags and use visible browsers when needed
+**Problem 1: WebGL VR-Szenen-Rendering**
+- Issue: Standard-Headless-Browser unterstützen keine WebGL-Beschleunigung
+- Lösung: Hardware-Beschleunigung mit spezifischen Chromium-Flags erzwingen und sichtbare Browser bei Bedarf verwenden
 
-**Problem 2: Page Readiness Detection**
-- Issue: VR pages have complex initialization with WebSocket connections and WebGL setup
-- Solution: Implement adaptive waiting strategies based on page type (player vs. viewer) with fallback mechanisms
+**Problem 2: Seitenbereitschafts-Erkennung**
+- Issue: VR-Seiten haben komplexe Initialisierung mit WebSocket-Verbindungen und WebGL-Setup
+- Lösung: Implementierung adaptiver Warte-Strategien basierend auf Seitentyp (Spieler vs. Zuschauer) mit Fallback-Mechanismen
 
-**Problem 3: Metrics Collection from Live Pages**
-- Issue: Extracting reliable performance data from JavaScript VR applications while avoiding unreliable simulated metrics
-- Solution: Use page.evaluate() to access browser performance APIs (performance.memory, WebRTC getStats()) and custom window objects exposing real bandwidth metrics
+**Problem 3: Metriken-Sammlung von Live-Seiten**
+- Issue: Extraktion zuverlässiger Performance-Daten von JavaScript VR-Anwendungen bei gleichzeitiger Vermeidung unzuverlässiger simulierter Metriken
+- Lösung: Verwendung von page.evaluate() zum Zugriff auf Browser-Performance-APIs (performance.memory, WebRTC getStats()) und benutzerdefinierte Window-Objekte, die echte Bandbreiten-Metriken bereitstellen
 
-### 3. Server Management (`src/server_manager.py`)
+### 3. Server-Management (`src/server_manager.py`)
 
-#### Multi-Server Coordination
+#### Multi-Server-Koordination
 
-The server manager handles three different Node.js servers:
-- **Frontend Dev Server** (Vite on port 5173): Serves the React VR client
-- **P2P Signaling Server** (port 3001): WebRTC peer-to-peer mesh signaling only
-- **Client-Server WebRTC Relay** (port 3000): WebRTC star topology with server-side video relay
+Das Server-Management verwaltet drei verschiedene Node.js-Server:
+- **Frontend Dev Server** (Vite auf Port 5173): Stellt den React VR-Client bereit
+- **P2P Signaling Server** (Port 3001): Nur WebRTC Peer-to-Peer-Mesh-Signaling
+- **Client-Server WebRTC-Relay** (Port 3000): WebRTC-Stern-Topologie mit server-seitiger Video-Weiterleitung
 
-#### Server Metrics Integration
+#### Server-Metriken-Integration
 
-**Problem**: Need to collect server-side performance data during tests
-**Solution**: Extended both servers with RESTful metrics collection APIs:
+**Problem**: Bedarf an Sammlung server-seitiger Performance-Daten während Tests
+**Lösung**: Erweiterte beide Server mit RESTful Metriken-Sammlungs-APIs:
 
 ```typescript
-// Metrics collection endpoint
+// Metriken-Sammlungs-Endpunkt
 POST /metrics/start -> { sessionId: "uuid" }
 POST /metrics/stop?sessionId=uuid -> { complete metrics data }
 ```
 
-**Implementation Details**:
-- Session-based metrics to support concurrent tests
-- Real-time data collection every 1 second
-- **Reliable Metrics Only**: WebRTC bandwidth via getStats(), server memory via process.memoryUsage(), connection counts
-- **Client-Server Specific**: WebRTC star topology with server-side video relay bandwidth tracking
-- **P2P Specific**: Direct peer-to-peer bandwidth measurement between browser instances
-- **Stream Multiplication Tracking**: Calculate P×V factor where P=players, V=viewers
-- **Excluded Unreliable Data**: No simulated latency, frame rate, or CPU metrics that cannot be accurately measured
+**Implementierungsdetails**:
+- Session-basierte Metriken zur Unterstützung gleichzeitiger Tests
+- Echtzeit-Datensammlung jede 1 Sekunde
+- **Nur zuverlässige Metriken**: WebRTC-Bandbreite via getStats(), Server-Speicher via process.memoryUsage(), Verbindungszählungen
+- **Client-Server-spezifisch**: WebRTC-Stern-Topologie mit server-seitiger Video-Relay-Bandbreiten-Verfolgung
+- **P2P-spezifisch**: Direkte Peer-to-Peer-Bandbreiten-Messung zwischen Browser-Instanzen
+- **Stream-Multiplikations-Verfolgung**: Berechnung P×V-Faktor wobei P=Spieler, V=Zuschauer
+- **Ausgeschlossene unzuverlässige Daten**: Keine simulierte Latenz, Frame-Rate oder CPU-Metriken, die nicht genau gemessen werden können
 
-### 4. Data Models (`src/models.py`)
+### 4. Datenmodelle (`src/models.py`)
 
-#### Statistical Analysis Integration
+#### Statistische Analyse-Integration
 
-The data models include built-in statistical analysis capabilities:
+Die Datenmodelle umfassen eingebaute statistische Analyse-Fähigkeiten:
 
 ```python
 def calculate_comparison(self):
-    # T-tests for statistical significance on reliable metrics only
+    # T-Tests für statistische Signifikanz nur auf zuverlässige Metriken
     bandwidth_ttest = stats.ttest_ind(p2p_bandwidth, cs_bandwidth)
     memory_ttest = stats.ttest_ind(p2p_memory, cs_memory)
     
-    # Effect sizes (Cohen's d) for practical significance
+    # Effektgrößen (Cohen's d) für praktische Signifikanz
     bandwidth_effect_size = cohens_d(p2p_bandwidth, cs_bandwidth)
     memory_effect_size = cohens_d(p2p_memory, cs_memory)
 ```
 
-**Challenge**: Ensuring statistical validity with real-world data variations while avoiding unreliable metrics
-**Solution**: Implemented proper hypothesis testing on measurable metrics only (bandwidth, memory, connections) with significance levels, effect sizes, and confidence intervals
+**Herausforderung**: Sicherstellung statistischer Validität mit realen Datenvariationen bei gleichzeitiger Vermeidung unzuverlässiger Metriken
+**Lösung**: Implementierung ordnungsgemäßer Hypothesen-Tests nur auf messbare Metriken (Bandbreite, Speicher, Verbindungen) mit Signifikanzniveaus, Effektgrößen und Konfidenzintervallen
 
-## Metrics Reliability and Data Quality
+## Metriken-Zuverlässigkeit und Datenqualität
 
-### Transition from Simulated to Real Metrics
+### Übergang von simulierten zu echten Metriken
 
-**Previous Implementation Issues**:
-- Simulated latency values (fixed 10ms)
-- Placeholder frame rates (constant 30fps)
-- Fake CPU usage (static 20%)
-- Unreliable browser timing APIs for VR streaming context
+**Vorherige Implementierungsprobleme**:
+- Simulierte Latenz-Werte (feste 10ms)
+- Platzhalter-Frame-Raten (konstante 30fps)
+- Fake CPU-Nutzung (statische 20%)
+- Unzuverlässige Browser-Timing-APIs für VR-Streaming-Kontext
 
-**Current Implementation (Real Metrics Only)**:
-- **WebRTC Bandwidth**: Actual video data throughput via `getStats()` API measuring `bytesSent`/`bytesReceived`
-- **Browser Memory**: Real JavaScript heap usage via `performance.memory.usedJSHeapSize`
-- **Server Memory**: Actual Node.js process memory via `process.memoryUsage()`
-- **Connection Rates**: Real WebSocket/WebRTC connection success/failure rates
-- **Video Stream Counts**: Live DOM queries counting active `<video>` elements
+**Aktuelle Implementierung (Nur echte Metriken)**:
+- **WebRTC-Bandbreite**: Tatsächlicher Video-Datendurchsatz via `getStats()` API, Messung von `bytesSent`/`bytesReceived`
+- **Browser-Speicher**: Echte JavaScript-Heap-Nutzung via `performance.memory.usedJSHeapSize`
+- **Server-Speicher**: Tatsächlicher Node.js-Prozess-Speicher via `process.memoryUsage()`
+- **Verbindungsraten**: Echte WebSocket/WebRTC-Verbindungserfolg/-fehler-Raten
+- **Video-Stream-Zählungen**: Live-DOM-Abfragen, die aktive `<video>`-Elemente zählen
 
-**Quality Assurance Measures**:
-- All metrics sourced from browser/server APIs, not calculated or estimated
-- Zero fallback to simulated data when real metrics unavailable
-- Statistical analysis only performed on reliable, measurable data
-- Clear documentation of which metrics are excluded and why
+**Qualitätssicherungsmaßnahmen**:
+- Alle Metriken stammen aus Browser/Server-APIs, nicht berechnet oder geschätzt
+- Null Fallback auf simulierte Daten, wenn echte Metriken nicht verfügbar sind
+- Statistische Analyse nur auf zuverlässige, messbare Daten durchgeführt
+- Klare Dokumentation, welche Metriken ausgeschlossen sind und warum
 
-## Technical Challenges and Solutions
+## Technische Herausforderungen und Lösungen
 
-### 1. Browser Automation Reliability
+### 1. Browser-Automatisierungs-Zuverlässigkeit
 
-**Challenge**: Playwright browser instances can become unstable with heavy VR workloads
-**Solution**: 
-- Separate browser instances per client for isolation
-- Comprehensive error recovery with graceful degradation
-- Adaptive timeout strategies based on client type
+**Herausforderung**: Playwright-Browser-Instanzen können bei schweren VR-Arbeitslasten instabil werden
+**Lösung**: 
+- Separate Browser-Instanzen pro Client für Isolation
+- Umfassende Fehlerbehandlung mit eleganter Degradation
+- Adaptive Timeout-Strategien basierend auf Client-Typ
 
-### 2. WebGL Performance in Automated Browsers
+### 2. WebGL-Performance in automatisierten Browsern
 
-**Challenge**: VR scenes require hardware-accelerated WebGL which is often disabled in automation
-**Solution**:
-- Aggressive hardware acceleration flags
-- Custom browser launch options for VR workloads
-- Fallback to visible browsers when headless fails
+**Herausforderung**: VR-Szenen erfordern hardware-beschleunigte WebGL, die oft in der Automatisierung deaktiviert ist
+**Lösung**:
+- Aggressive Hardware-Beschleunigungs-Flags
+- Benutzerdefinierte Browser-Start-Optionen für VR-Arbeitslasten
+- Fallback auf sichtbare Browser, wenn Headless fehlschlägt
 
-### 3. Real-Time Metrics Collection
+### 3. Echtzeit-Metriken-Sammlung
 
-**Challenge**: Collecting meaningful performance data from live VR applications without relying on unreliable simulated metrics
-**Solution**:
-- **Real WebRTC Bandwidth Tracking**: Actual video data throughput via WebRTC getStats() API
-- **Browser Memory Monitoring**: Real JavaScript heap usage from performance.memory API
-- **Connection Success Rates**: Actual WebSocket/WebRTC connection establishment tracking
-- **Server Memory Usage**: Real Node.js process memory metrics via process.memoryUsage()
-- **Excluded Unreliable Metrics**: Removed simulated latency, frame rate, and CPU usage that cannot be accurately measured from browser APIs
+**Herausforderung**: Sammlung bedeutungsvoller Performance-Daten von Live-VR-Anwendungen ohne Rückgriff auf unzuverlässige simulierte Metriken
+**Lösung**:
+- **Echte WebRTC-Bandbreiten-Verfolgung**: Tatsächlicher Video-Datendurchsatz via WebRTC getStats() API
+- **Browser-Speicher-Überwachung**: Echte JavaScript-Heap-Nutzung von performance.memory API
+- **Verbindungserfolgsraten**: Tatsächliche WebSocket/WebRTC-Verbindungsaufbau-Verfolgung
+- **Server-Speichernutzung**: Echte Node.js-Prozess-Metriken via process.memoryUsage()
+- **Ausgeschlossene unzuverlässige Metriken**: Keine simulierte Latenz, Frame-Rate oder CPU-Nutzung, die nicht genau aus Browser-APIs gemessen werden können
 
-### 4. Concurrent Client Management
+### 4. Gleichzeitiges Client-Management
 
-**Challenge**: Managing 10-30 concurrent browser instances without resource exhaustion
-**Solution**:
-- Staggered client creation with configurable delays
-- Individual browser process isolation
-- Proper resource cleanup with timeout handling
+**Herausforderung**: Verwaltung von 10-30 gleichzeitigen Browser-Instanzen ohne Ressourcenerschöpfung
+**Lösung**:
+- Gestaffelte Client-Erstellung mit konfigurierbaren Verzögerungen
+- Individuelle Browser-Prozess-Isolation
+- Ordnungsgemäße Ressourcen-Aufräumung mit Timeout-Handling
 
-### 5. Statistical Analysis Integration
+### 5. Statistische Analyse-Integration
 
-**Challenge**: Providing academic-quality statistical analysis
-**Solution**:
-- Integrated scipy for t-tests and effect size calculations
-- Proper hypothesis testing with significance levels
-- Cohen's d for practical significance assessment
+**Herausforderung**: Bereitstellung akademischer statistischer Analyse
+**Lösung**:
+- Integrierte Scipy für T-Tests und Effektgrößen-Berechnungen
+- Ordnungsgemäße Hypothesen-Tests mit Signifikanzniveaus
+- Cohen's d für praktische Signifikanzbewertung
 
-## Performance Optimizations
+## Test-Szenarien und Forschungsdesign
 
-### 1. Resource Management
+### Optimierte Test-Suite (8 Szenarien)
 
-- **Browser Isolation**: Each client gets its own browser process to prevent interference
-- **Memory Management**: Proper cleanup of browser contexts and pages
-- **Process Lifecycle**: Graceful server startup/shutdown with health monitoring
+Das Framework umfasst forschungsoptimierte Szenarien, die für umfassenden Architektur-Vergleich entwickelt wurden:
 
-### 2. Data Collection Efficiency
+| Szenario | Spieler | Zuschauer | Dauer | Forschungszweck |
+|----------|---------|-----------|--------|-----------------|
+| `minimal_test` | 1 | 1 | 30s | Schnelle Validierung und Rauchtest |
+| `basic_comparison` | 2 | 1 | 60s | P2P vs Client-Server Basis-Vergleich |
+| `small_group` | 2 | 2 | 90s | Gleiche Teilnehmer-Szenario |
+| `medium_group` | 3 | 2 | 120s | Spieler-lastige Arbeitslast-Analyse |
+| `viewer_heavy` | 2 | 3 | 120s | Broadcasting-Effizienz-Tests |
+| `balanced_load` | 3 | 3 | 150s | Symmetrische Lastverteilung |
+| `player_heavy` | 4 | 2 | 150s | Hohe Content-Erstellungs-Last |
+| `max_capacity` | 5 | 3 | 180s | Maximale System-Kapazitäts-Tests |
 
-- **Batch Operations**: Multiple tool calls in single messages for optimal performance
-- **Selective Metrics**: Only collect metrics during active test periods
-- **Streaming Data**: Process metrics in real-time rather than batch processing
+### Adressierte Forschungsfragen
 
-### 3. Test Execution Optimization
+1. **Architektur-Übergangspunkt**: Bei welcher Client-Anzahl wird Client-Server effizienter als P2P?
+2. **Broadcasting-Effizienz**: Wie vergleichen sich Architekturen bei zuschauer-lastigen Szenarien?
+3. **Ressourcennutzung**: Welche Architektur nutzt Systemressourcen effizienter?
+4. **Skalierungscharakteristika**: Wie verschlechtert sich die Performance bei steigender Last?
 
-- **Architecture-Specific Servers**: Only start required servers for each test
-- **Parallel Operations**: Concurrent browser creation and server health checks
-- **Smart Timeouts**: Adaptive waiting based on client type and network conditions
+### Statistische Validität
 
-## Data Flow Architecture
+- **Progressive Skalierung**: Szenarien steigen in der Komplexität, um Performance-Klippen zu identifizieren
+- **Ausgewogene Vergleiche**: Sowohl spieler-lastige als auch zuschauer-lastige Szenarien enthalten
+- **Ausreichende Dauer**: Test-Längen optimiert für statistische Signifikanz vs. Systemkapazität
+- **Stabilisierungsperioden**: Eingebaute Verzögerungen stellen sicher, dass WebRTC-Verbindungen vollständig etabliert sind
 
-```
-1. Test Orchestrator → Server Manager → Start Required Servers
-2. Test Orchestrator → Browser Manager → Create Client Instances
-3. Server Manager → Start Metrics Collection APIs
-4. Browser Manager → Real-time Client Metrics Collection
-5. Test Execution → Concurrent Client and Server Data Collection
-6. Server Manager → Stop Metrics Collection → Aggregate Server Data
-7. Test Orchestrator → Statistical Analysis → Report Generation
-```
+## Performance-Optimierungen
 
-## Quality Assurance Measures
+### 1. Ressourcen-Management
 
-### 1. Error Recovery
+- **Browser-Isolation**: Jeder Client erhält seinen eigenen Browser-Prozess zur Interferenz-Vermeidung
+- **Speicher-Management**: Ordnungsgemäße Aufräumung von Browser-Kontexten und -Seiten
+- **Prozess-Lebenszyklus**: Elegantes Server-Starten/Herunterfahren mit Gesundheitsüberwachung
 
-- Comprehensive exception handling at all levels
-- Graceful degradation when components fail
-- Resource cleanup even during failures
+### 2. Datensammlungs-Effizienz
 
-### 2. Data Validation
+- **Batch-Operationen**: Mehrere Tool-Aufrufe in einzelnen Nachrichten für optimale Performance
+- **Selektive Metriken**: Nur Metriken während aktiver Test-Perioden sammeln
+- **Streaming-Daten**: Verarbeitung von Metriken in Echtzeit anstatt Batch-Verarbeitung
 
-- Type safety with comprehensive dataclasses
-- Validation of server responses and client metrics
-- Statistical significance testing for result reliability
+### 3. Test-Ausführungs-Optimierung
 
-### 3. Testing Reliability
+- **Architektur-spezifische Server**: Nur erforderliche Server für jeden Test starten
+- **Parallele Operationen**: Gleichzeitige Browser-Erstellung und Server-Gesundheitsprüfungen
+- **Intelligente Timeouts**: Adaptive Wartezeiten basierend auf Client-Typ und Netzwerkbedingungen
 
-- Health checks for all server components
-- Browser readiness verification before testing
-- Automatic retry mechanisms for transient failures
+## Qualitätssicherungsmaßnahmen
 
-## Future Architecture Enhancements
+### 1. Fehlerbehandlung
 
-### 1. Distributed Testing
+- Umfassende Ausnahmebehandlung auf allen Ebenen
+- Elegante Degradation bei Komponentenfehlern
+- Ressourcen-Aufräumung auch bei Fehlern
 
-- Multi-machine test coordination
-- Geographic distribution of clients
-- Cloud-based browser automation
+### 2. Datenvalidierung
 
-### 2. Advanced Metrics
+- Typsicherheit mit umfassenden Dataclasses
+- Validierung von Server-Antworten und Client-Metriken
+- Statistische Signifikanz-Tests für Ergebnis-Zuverlässigkeit
 
-- Hardware performance monitoring (GPU, memory)
-- Network quality metrics (jitter, packet loss)
-- VR-specific performance indicators
+### 3. Test-Zuverlässigkeit
 
-### 3. Real-Time Monitoring
+- Gesundheitsprüfungen für alle Server-Komponenten
+- Browser-Bereitschafts-Verifizierung vor Tests
+- Automatische Wiederholungs-Mechanismen für transiente Fehler
 
-- Live dashboards during test execution
-- Real-time anomaly detection
-- Dynamic test parameter adjustment
+## Forschungsanwendungen
 
-## Test Scenarios and Research Design
+Diese Architektur ermöglicht verschiedene Arten akademischer Forschung:
 
-### Optimized Test Suite (8 Scenarios)
+1. **Skalierbarkeits-Analyse**: Wie verhalten sich verschiedene Architekturen bei steigender Client-Anzahl?
+2. **Netzwerkprotokoll-Vergleich**: WebRTC vs WebSocket Performance-Charakteristika
+3. **Browser-Performance-Studien**: Ressourcennutzungsmuster in VR-Anwendungen
+4. **Statistische Validierung**: Ordnungsgemäße Signifikanz-Tests für Performance-Behauptungen
 
-The framework includes research-optimized scenarios designed for comprehensive architecture comparison:
-
-| Scenario | Players | Viewers | Duration | Research Purpose |
-|----------|---------|---------|----------|------------------|
-| `minimal_test` | 1 | 1 | 30s | Quick validation and smoke testing |
-| `basic_comparison` | 2 | 1 | 60s | P2P vs Client-Server baseline comparison |
-| `small_group` | 2 | 2 | 90s | Equal participants scenario |
-| `medium_group` | 3 | 2 | 120s | Player-heavy workload analysis |
-| `viewer_heavy` | 2 | 3 | 120s | Broadcasting efficiency testing |
-| `balanced_load` | 3 | 3 | 150s | Symmetric load distribution |
-| `player_heavy` | 4 | 2 | 150s | High content creation load |
-| `max_capacity` | 5 | 3 | 180s | Maximum system capacity testing |
-
-### Research Questions Addressed
-
-1. **Architecture Transition Point**: At what client count does Client-Server become more efficient than P2P?
-2. **Broadcasting Efficiency**: How do architectures compare for viewer-heavy scenarios?
-3. **Resource Utilization**: Which architecture uses system resources more efficiently?
-4. **Scaling Characteristics**: How does performance degrade as load increases?
-
-### Statistical Validity
-
-- **Progressive Scaling**: Scenarios increase in complexity to identify performance cliffs
-- **Balanced Comparisons**: Both player-heavy and viewer-heavy scenarios included
-- **Sufficient Duration**: Test lengths optimized for statistical significance vs. system capacity
-- **Stabilization Periods**: Built-in delays ensure WebRTC connections are fully established
-
-## Research Applications
-
-This architecture enables several types of academic research:
-
-1. **Scalability Analysis**: How do different architectures perform as client count increases?
-2. **Network Protocol Comparison**: WebRTC vs WebSocket performance characteristics
-3. **Browser Performance Studies**: Resource utilization patterns in VR applications
-4. **Statistical Validation**: Proper significance testing for performance claims
-
-The framework produces publication-quality data suitable for peer-reviewed research with comprehensive statistical analysis and reproducible methodology.
+Das Framework produziert publikationsqualitäts-Daten, die für Peer-Review-Forschung mit umfassender statistischer Analyse und reproduzierbarer Methodik geeignet sind.

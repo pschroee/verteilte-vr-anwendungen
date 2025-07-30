@@ -1,411 +1,373 @@
 # Python VR Load Testing Framework
 
-A sophisticated Python-based load testing framework for VR video streaming architectures using Playwright for real browser automation and statistical analysis.
+Ein fortschrittliches Python-basiertes Load-Testing-Framework für VR-Video-Streaming-Architekturen unter Verwendung von Playwright für echte Browser-Automatisierung und statistische Analyse.
 
-## 🎯 Overview
+## Überblick
 
-This framework provides comprehensive performance testing for VR video streaming systems with support for both P2P and Client-Server architectures. Built with **Playwright** for reliable browser automation, it performs **real VR testing** with actual browser instances, WebGL rendering, and WebRTC connections.
+Dieses Framework bietet umfassende Performance-Tests für VR-Video-Streaming-Systeme mit Unterstützung für sowohl P2P- als auch Client-Server-Architekturen. Entwickelt mit **Playwright** für zuverlässige Browser-Automatisierung, führt es **echte VR-Tests** mit tatsächlichen Browser-Instanzen, WebGL-Rendering und WebRTC-Verbindungen durch.
 
-### Key Features
-- ✅ **Real Browser Automation**: Actual Chromium browsers with VR rendering using Playwright
-- ✅ **Dual Architecture Support**: Compare P2P WebRTC vs Client-Server relay architectures
-- ✅ **WebGL VR Testing**: Real A-Frame VR scene rendering and canvas capture
-- ✅ **Statistical Analysis**: Academic-quality analysis with t-tests, effect sizes, and confidence intervals
-- ✅ **Scalable Testing**: Support for 2-30+ concurrent clients with staggered connection delays
-- ✅ **Cross-Platform**: Works consistently across macOS, Linux, Windows
-- ✅ **Modern Python Stack**: Type hints, async/await, robust error handling
+### Hauptfunktionen
+- Echte Browser-Automatisierung: Tatsächliche Chromium-Browser mit VR-Rendering
+- Dual-Architektur-Unterstützung: Vergleich P2P WebRTC vs Client-Server-Relay-Architekturen
+- WebGL VR-Tests: Echte A-Frame VR-Szenen-Rendering und Canvas-Erfassung
+- Statistische Analyse: Akademische Qualität mit T-Tests, Effektgrößen und Konfidenzintervallen
+- Skalierbare Tests: Unterstützung für 2-30+ gleichzeitige Clients mit gestaffelten Verbindungsverzögerungen
+- Plattformübergreifend: Funktioniert konsistent auf macOS, Linux, Windows
+- Moderner Python-Stack: Type-Hints, async/await, robuste Fehlerbehandlung
 
-## 🚀 Quick Start
+## Schnellstart
 
 ### Setup
 
-1. **Create and activate virtual environment:**
+1. **Virtuelle Umgebung erstellen und aktivieren:**
    ```bash
    python3 setup.py
-   source venv/bin/activate  # On macOS/Linux
-   # or
-   venv\Scripts\activate     # On Windows
+   source venv/bin/activate  # Auf macOS/Linux
+   # oder
+   venv\\Scripts\\activate     # Auf Windows
    ```
 
-2. **Install Playwright browsers:**
+2. **Playwright-Browser installieren:**
    ```bash
    playwright install chromium
    ```
 
-### Running Tests
+### Tests ausführen
 
-#### Full Architecture Comparison
+#### Vollständiger Architektur-Vergleich
 ```bash
 python main.py comparison
 ```
 
-#### Single Architecture Test
+#### Einzelner Architektur-Test
 ```bash
-# Test P2P architecture only
+# Nur P2P-Architektur testen
 python main.py single --scenario basic_comparison --architecture p2p
 
-# Test Client-Server architecture only  
+# Nur Client-Server-Architektur testen  
 python main.py single --scenario viewer_heavy --architecture clientserver
 ```
 
-#### Specific Scenario
+#### Spezifisches Szenario
 ```bash
 python main.py comparison --scenario balanced_load
 ```
 
-#### Debug Mode
+#### Debug-Modus
 ```bash
 python main.py comparison --debug
 ```
 
-## 📊 Test Scenarios
+## Test-Szenarien
 
-The framework includes 8 research-optimized test scenarios:
+Das Framework umfasst 8 forschungsoptimierte Test-Szenarien:
 
-| Scenario | Players | Viewers | Duration | Purpose |
-|----------|---------|---------|----------|---------|
-| `minimal_test` | 1 | 1 | 30s | Quick validation |
-| `basic_comparison` | 2 | 1 | 60s | P2P vs Client-Server baseline |
-| `small_group` | 2 | 2 | 90s | Equal players/viewers |
-| `medium_group` | 3 | 2 | 120s | More players than viewers |
-| `viewer_heavy` | 2 | 3 | 120s | Broadcasting scenario |
-| `balanced_load` | 3 | 3 | 150s | Equal load distribution |
-| `player_heavy` | 4 | 2 | 150s | Many content creators |
-| `max_capacity` | 5 | 3 | 180s | Maximum capacity test |
+| Szenario | Spieler | Zuschauer | Dauer | Zweck |
+|----------|---------|-----------|--------|-------|
+| `minimal_test` | 1 | 1 | 30s | Schnelle Validierung |
+| `basic_comparison` | 2 | 1 | 60s | P2P vs Client-Server Basis |
+| `small_group` | 2 | 2 | 90s | Gleiche Teilnehmeranzahl |
+| `medium_group` | 3 | 2 | 120s | Mehr Spieler als Zuschauer |
+| `viewer_heavy` | 2 | 3 | 120s | Broadcasting-Szenario |
+| `balanced_load` | 3 | 3 | 150s | Gleichmäßige Lastverteilung |
+| `player_heavy` | 4 | 2 | 150s | Hohe Content-Erstellung |
+| `max_capacity` | 5 | 3 | 180s | Maximale Systemkapazität |
 
-## 🏗️ Architecture
+## Architektur
 
-The framework consists of several key components working together:
+Das Framework besteht aus mehreren Schlüsselkomponenten, die zusammenarbeiten:
 
 ```
-load-tests-python/
+load-tests/
 ├── src/
-│   ├── models.py              # Data models and type definitions
-│   ├── browser_manager.py     # Playwright browser automation
-│   └── server_manager.py      # Node.js server management
+│   ├── models.py              # Datenmodelle und Typdefinitionen
+│   ├── browser_manager.py     # Playwright Browser-Automatisierung
+│   └── server_manager.py      # Node.js Server-Management
 ├── config/
-│   └── scenarios.json         # Test scenario configurations
-├── results/                   # Generated test results and reports
-├── main.py                    # Main CLI orchestrator
-├── setup.py                   # Environment setup script
-└── requirements.txt           # Python dependencies
+│   └── scenarios.json         # Test-Szenario-Konfigurationen
+├── results/                   # Generierte Test-Ergebnisse und Berichte
+├── main.py                    # Haupt-CLI-Orchestrator
+├── setup.py                   # Umgebungs-Setup-Skript
+└── requirements.txt           # Python-Abhängigkeiten
 ```
 
-### Core Components
+### Kernkomponenten
 
 #### Load Test Orchestrator (`main.py`)
-- **CLI Interface**: Argparse-based command-line interface
-- **Test Coordination**: Manages test execution flow and timing
-- **Results Management**: Collects, processes, and saves test results
-- **Error Handling**: Comprehensive error recovery and logging
+- **CLI-Schnittstelle**: Argparse-basierte Kommandozeilen-Schnittstelle
+- **Test-Koordination**: Verwaltet Test-Ausführungsablauf und Timing
+- **Ergebnis-Management**: Sammelt, verarbeitet und speichert Test-Ergebnisse
+- **Fehlerbehandlung**: Umfassende Fehlerbehandlung und Logging
 
 #### Browser Manager (`src/browser_manager.py`)
-- **Playwright Integration**: Manages Chromium browser instances
-- **Client Simulation**: Creates separate browser contexts for each VR client
-- **Metrics Collection**: Real-time performance data extraction from browser APIs
-- **WebGL Acceleration**: Hardware-accelerated VR rendering support
+- **Playwright-Integration**: Verwaltet Chromium-Browser-Instanzen
+- **Client-Simulation**: Erstellt separate Browser-Kontexte für jeden VR-Client
+- **Metriken-Sammlung**: Echtzeit-Performance-Datenextraktion aus Browser-APIs
+- **WebGL-Beschleunigung**: Hardware-beschleunigtes VR-Rendering-Support
 
 #### Server Manager (`src/server_manager.py`)
-- **Multi-Server Coordination**: Manages Frontend, P2P, and Client-Server backends
-- **Health Monitoring**: Automatic server health checks and startup verification
-- **Port Management**: Intelligent port conflict resolution
-- **Process Lifecycle**: Graceful server startup and shutdown
+- **Multi-Server-Koordination**: Verwaltet Frontend, P2P und Client-Server-Backends
+- **Gesundheitsüberwachung**: Automatische Server-Gesundheitsprüfungen und Startup-Verifizierung
+- **Port-Management**: Intelligente Port-Konfliktauflösung
+- **Prozess-Lebenszyklus**: Elegantes Server-Starten und -Herunterfahren
 
-#### Data Models (`src/models.py`)
-- **Type Safety**: Comprehensive dataclasses with type hints
-- **Statistical Analysis**: Built-in scipy integration for t-tests and effect sizes
-- **Serialization**: JSON export for external analysis tools
+#### Datenmodelle (`src/models.py`)
+- **Typsicherheit**: Umfassende Dataclasses mit Type-Hints
+- **Statistische Analyse**: Eingebaute Scipy-Integration für T-Tests und Effektgrößen
+- **Serialisierung**: JSON-Export für externe Analyse-Tools
 
-## 🔬 Real Browser Testing
+## Echte Browser-Tests
 
-Unlike the Node.js version which uses simulated clients, this framework performs **actual browser automation**:
+Im Gegensatz zur Node.js-Version, die simulierte Clients verwendete, führt dieses Framework **tatsächliche Browser-Automatisierung** durch:
 
-### What Actually Happens
+### Was tatsächlich passiert
 ```
-1. ✅ Playwright launches real Chrome browsers
-2. ✅ Browsers navigate to VR pages with WebGL enabled
-3. ✅ Real A-Frame VR scenes render with 3D graphics
-4. ✅ Actual WebRTC connections established between clients
-5. ✅ Real canvas capture and video streaming
-6. ✅ Genuine performance metrics collected from browser APIs
+1. Playwright startet echte Chrome-Browser
+2. Browser navigieren zu VR-Seiten mit aktiviertem WebGL
+3. Echte A-Frame VR-Szenen rendern mit 3D-Grafiken  
+4. Tatsächliche WebRTC-Verbindungen zwischen Clients etabliert
+5. Echtes Canvas-Capture und Video-Streaming
+6. Genuine Performance-Metriken aus Browser-APIs gesammelt
 ```
 
-### Metrics Collected
+### Metriken-Sammlung
 
-The framework collects **only reliable, measurable** performance metrics from both browser instances and server infrastructure:
+Das Framework sammelt **nur zuverlässige, messbare** Performance-Metriken von sowohl Browser-Instanzen als auch Server-Infrastruktur:
 
-#### Client-Side Metrics (Real Data Only)
-- **WebRTC Bandwidth**: Actual video data throughput measured via WebRTC getStats() API
-- **Browser Memory Usage**: Real JavaScript heap memory usage from performance.memory API
-- **Connection Success Rates**: Actual WebSocket/WebRTC connection establishment rates
-- **Client Differentiation**: Separate metrics for players vs. video viewers
+#### Client-seitige Metriken (Nur echte Daten)
+- **WebRTC-Bandbreite**: Tatsächlicher Video-Datendurchsatz gemessen via WebRTC getStats() API
+- **Browser-Speichernutzung**: Echte JavaScript-Heap-Speichernutzung von performance.memory API
+- **Verbindungserfolgsraten**: Tatsächliche WebSocket/WebRTC-Verbindungsaufbauraten
+- **Client-Differenzierung**: Separate Metriken für Spieler vs. Video-Zuschauer
 
-#### Excluded Unreliable Metrics
-- ❌ **Latency**: Browser navigation timing not accurate for real-time VR streaming
-- ❌ **Frame Rate**: WebGL canvas FPS cannot be reliably measured from browser APIs
-- ❌ **CPU Usage**: Browser APIs don't provide accurate system CPU metrics
+#### Ausgeschlossene unzuverlässige Metriken
+- Latenz: Browser-Navigations-Timing nicht genau für Echtzeit-VR-Streaming
+- Frame-Rate: WebGL-Canvas-FPS kann nicht zuverlässig von Browser-APIs gemessen werden
+- CPU-Nutzung: Browser-APIs bieten keine genauen System-CPU-Metriken
 
-#### Server-Side Metrics
-- **P2P Server Metrics**: Connected peers, WebRTC signaling messages, bandwidth throughput
-- **Client-Server WebRTC Relay**: Star topology metrics with stream multiplication tracking
-  - Active players/viewers connected via WebRTC to server
-  - WebRTC video frame statistics from server-side peer connections
-  - Stream multiplication factor calculation (Players × Viewers)
-  - Server WebRTC bandwidth utilization vs Socket.IO signaling
-- **Resource Utilization**: Server uptime, total connections/disconnections, data transfer volumes
-- **Real-Time Collection**: 1-second interval sampling with session-based data management
+#### Server-seitige Metriken
+- **P2P-Server-Metriken**: Verbundene Peers, WebRTC-Signaling-Nachrichten, Bandbreitendurchsatz
+- **Client-Server WebRTC-Relay**: Stern-Topologie-Metriken mit Stream-Multiplikations-Verfolgung
+  - Aktive Spieler/Zuschauer verbunden via WebRTC zum Server
+  - WebRTC-Video-Frame-Statistiken von server-seitigen Peer-Verbindungen  
+  - Stream-Multiplikationsfaktor-Berechnung (Spieler × Zuschauer)
+  - Server-WebRTC-Bandbreitennutzung vs Socket.IO-Signaling
+- **Ressourcennutzung**: Server-Uptime, Gesamtverbindungen/Trennungen, Datenübertragungsvolumen
+- **Echtzeit-Sammlung**: 1-Sekunden-Intervall-Sampling mit session-basiertem Datenmanagement
 
-## 📈 Statistical Analysis
+## Statistische Analyse
 
-The framework provides comprehensive academic-quality analysis:
+Das Framework bietet umfassende akademische Analyse:
 
-### Statistical Tests
-- **T-tests**: Statistical significance testing (α = 0.05)
-- **Effect Sizes**: Cohen's d for practical significance
-- **Confidence Intervals**: 95% CI for all metrics
-- **Descriptive Statistics**: Mean, median, standard deviation
+### Statistische Tests
+- **T-Tests**: Statistische Signifikanz-Tests (α = 0.05)
+- **Effektgrößen**: Cohen's d für praktische Signifikanz
+- **Konfidenzintervalle**: 95% CI für alle Metriken
+- **Deskriptive Statistiken**: Mittelwert, Median, Standardabweichung
 
-### Generated Reports
+### Generierte Berichte
 
-Results are automatically saved in multiple formats for different use cases:
+Ergebnisse werden automatisch in mehreren Formaten für verschiedene Anwendungsfälle gespeichert:
 
-- **JSON**: Raw metrics data for statistical software (R, Python, SPSS, etc.)
-- **Markdown**: Human-readable summary reports with statistical significance
-- **Console Output**: Real-time progress and detailed results display
-- **Structured Data**: Organized for easy import into analysis tools
+- **JSON**: Rohe Metrikdaten für statistische Software (R, Python, SPSS, etc.)
+- **Markdown**: Menschenlesbare Zusammenfassungsberichte mit statistischer Signifikanz
+- **Konsolen-Output**: Echtzeit-Fortschritt und detaillierte Ergebnisanzeige
+- **Strukturierte Daten**: Organisiert für einfachen Import in Analyse-Tools
 
-## ⚙️ Configuration
+## Konfiguration
 
-### Browser Configuration
+### Browser-Konfiguration
 
-The framework supports extensive browser customization through the `BrowserConfig` class:
+Das Framework unterstützt umfangreiche Browser-Anpassung durch die `BrowserConfig`-Klasse:
 
 ```python
 browser_config = BrowserConfig(
-    headless=False,          # Set to True for background testing
-    window_width=1280,       # Browser window dimensions
+    headless=False,          # Auf True setzen für Hintergrund-Tests
+    window_width=1280,       # Browser-Fenster-Dimensionen
     window_height=720,
-    timeout=60000,           # Page load timeout (ms)
-    viewport_width=1280,     # Viewport size for rendering
+    timeout=60000,           # Seitenladezeit-Timeout (ms)
+    viewport_width=1280,     # Viewport-Größe für Rendering
     viewport_height=720,
-    extra_args=[             # Additional Chromium flags
+    extra_args=[             # Zusätzliche Chromium-Flags
         '--enable-webgl',
         '--disable-web-security'
     ]
 )
 ```
 
-**Key Configuration Options:**
-- **Hardware Acceleration**: Automatic WebGL and GPU acceleration
-- **Security Settings**: Relaxed CORS and security for testing
-- **Window Management**: Configurable sizes for different screen setups
-- **Timeout Control**: Adjustable timeouts for slow networks
+**Wichtige Konfigurationsoptionen:**
+- **Hardware-Beschleunigung**: Automatische WebGL- und GPU-Beschleunigung
+- **Sicherheitseinstellungen**: Gelockerte CORS- und Sicherheitseinstellungen für Tests
+- **Fenster-Management**: Konfigurierbare Größen für verschiedene Bildschirm-Setups
+- **Timeout-Kontrolle**: Anpassbare Timeouts für langsame Netzwerke
 
-### Custom Test Scenarios
+### Benutzerdefinierte Test-Szenarien
 
-Create custom test configurations by editing `config/scenarios.json`:
+Erstelle benutzerdefinierte Test-Konfigurationen durch Bearbeitung von `config/scenarios.json`:
 
 ```json
 {
   "name": "custom_test",
-  "description": "Custom VR streaming test",
-  "clientCount": 3,              // Number of VR players
-  "videoClientCount": 2,         // Number of video viewers  
-  "duration": 120000,            // Test duration in milliseconds
-  "clientCreationDelay": 3000,   // Delay between player connections
-  "videoClientCreationDelay": 4000, // Delay between viewer connections
+  "description": "Benutzerdefinierter VR-Streaming-Test",
+  "clientCount": 3,              // Anzahl VR-Spieler
+  "videoClientCount": 2,         // Anzahl Video-Zuschauer  
+  "duration": 120000,            // Test-Dauer in Millisekunden
+  "clientCreationDelay": 3000,   // Verzögerung zwischen Spieler-Verbindungen
+  "videoClientCreationDelay": 4000, // Verzögerung zwischen Zuschauer-Verbindungen
   "metrics": ["bandwidth", "memory", "connections"]
 }
 ```
 
-**Scenario Parameters:**
-- **clientCount**: VR players that generate and transmit video streams
-- **videoClientCount**: Passive viewers that only receive streams
-- **duration**: Total test duration in milliseconds
-- **clientCreationDelay**: Stagger player connections to simulate realistic startup
-- **videoClientCreationDelay**: Stagger viewer connections separately
+**Szenario-Parameter:**
+- **clientCount**: VR-Spieler, die Video-Streams generieren und übertragen
+- **videoClientCount**: Passive Zuschauer, die nur Streams empfangen
+- **duration**: Gesamte Test-Dauer in Millisekunden
+- **clientCreationDelay**: Gestaffelte Spieler-Verbindungen für realistische Startups
+- **videoClientCreationDelay**: Gestaffelte Zuschauer-Verbindungen separat
 
-## 🧪 Server Management
+## Server-Management
 
-The framework provides intelligent management of all required Node.js servers:
+Das Framework bietet intelligentes Management aller erforderlichen Node.js-Server:
 
-### Managed Servers
+### Verwaltete Server
 
-- **Frontend Dev Server** (port 5173): Vite development server serving the React VR client
-- **P2P Signaling Server** (port 3001): WebRTC signaling for peer-to-peer connections
-- **Client-Server Relay** (port 3000): Centralized video relay server
+- **Frontend Dev Server** (Port 5173): Vite-Entwicklungsserver für React VR-Client
+- **P2P Signaling Server** (Port 3001): WebRTC-Signaling für Peer-to-Peer-Verbindungen
+- **Client-Server Relay** (Port 3000): Zentralisierter Video-Relay-Server
 
-### Server Features
+### Server-Funktionen
 
-- **Automatic Lifecycle**: Servers start before tests and stop after completion
-- **Health Monitoring**: Automatic health checks ensure servers are ready
-- **Port Conflict Resolution**: Intelligent cleanup of conflicting processes
-- **Architecture-Specific**: Only starts servers needed for the selected architecture
-- **Error Recovery**: Graceful handling of server startup failures
+- **Automatischer Lebenszyklus**: Server starten vor Tests und stoppen nach Abschluss
+- **Gesundheitsüberwachung**: Automatische Gesundheitsprüfungen stellen sicher, dass Server bereit sind
+- **Port-Konfliktauflösung**: Intelligente Bereinigung konfliktierender Prozesse
+- **Architektur-spezifisch**: Startet nur Server, die für die gewählte Architektur benötigt werden
+- **Fehlerbehandlung**: Elegante Behandlung von Server-Startup-Fehlern
 
-### Server Commands
+## Fehlerbehebung
 
-The ServerManager handles:
-```python
-# Start servers for specific architecture
-await server_manager.start_servers_for_architecture('p2p')
-await server_manager.start_servers_for_architecture('clientserver')
+### Häufige Probleme
 
-# Metrics collection
-await server_manager.start_all_metrics_collection()
-server_metrics = await server_manager.stop_all_metrics_collection()
-
-# Health checks and monitoring
-status = server_manager.are_servers_running()
-logs = await server_manager.get_server_logs('frontend')
-
-# Graceful cleanup
-await server_manager.stop_all_servers()
-```
-
-### Server Metrics API
-
-Each server (p2p-server and client-server) exposes a RESTful metrics collection API:
-
-```bash
-# Start metrics collection
-POST http://localhost:3001/metrics/start  # P2P Server
-POST http://localhost:3000/metrics/start  # Client-Server
-
-# Response: { "sessionId": "uuid", "message": "Metrics collection started" }
-
-# Stop collection and retrieve data
-POST http://localhost:3001/metrics/stop?sessionId=<uuid>
-POST http://localhost:3000/metrics/stop?sessionId=<uuid>
-
-# Response: Complete metrics data with timestamps and server stats
-```
-
-## 🐛 Troubleshooting
-
-### Common Issues
-
-1. **Virtual Environment Not Activated**
+1. **Virtuelle Umgebung nicht aktiviert**
    ```bash
-   # Ensure you're in the venv
-   which python  # Should show venv/bin/python
+   # Stelle sicher, dass du in der venv bist
+   which python  # Sollte venv/bin/python zeigen
    ```
 
-2. **Playwright Browsers Missing**
+2. **Playwright-Browser fehlen**
    ```bash
    playwright install chromium
    ```
 
-3. **Port Already in Use**
+3. **Port bereits verwendet**
    ```bash
-   # Kill processes on required ports
+   # Prozesse auf benötigten Ports beenden
    lsof -ti:3000,3001,5173 | xargs kill -9
    ```
 
-4. **WebGL Not Working**
+4. **WebGL funktioniert nicht**
    ```bash
-   # Try with visible browsers (non-headless)
-   # Edit browser_config.headless = False in main.py
+   # Versuche mit sichtbaren Browsern (nicht-headless)
+   # Bearbeite browser_config.headless = False in main.py
    ```
 
-### Debug Mode
-Run with `--debug` flag for verbose logging:
+### Debug-Modus
+Ausführen mit `--debug`-Flag für ausführliche Protokollierung:
 ```bash
 python main.py comparison --debug
 ```
 
-### Manual Browser Testing
-To see what the automated browsers see:
+### Manuelle Browser-Tests
+Um zu sehen, was die automatisierten Browser sehen:
 ```python
-# In browser_manager.py, set:
+# In browser_manager.py setzen:
 self.config.headless = False
 ```
 
-## 📊 Example Results
+## Beispiel-Ergebnisse
 
-### Typical Output
+### Typische Ausgabe
 
-Here's what you can expect to see during test execution:
+Hier ist, was du während der Test-Ausführung erwarten kannst:
 
 ```
-🚀 Starting VR streaming architecture comparison tests
-🔧 Starting Frontend Dev Server...
-✅ Frontend Dev Server is running
-🔧 Starting P2P Signaling Server...
-✅ P2P Signaling Server is running
+Starte VR-Streaming-Architektur-Vergleichstests
+Starte Frontend Dev Server...
+Frontend Dev Server läuft
+Starte P2P Signaling Server...
+P2P Signaling Server läuft
 
-🎯 Running scenario: balanced_load
-📝 Description: Equal load distribution
-📊 Test config: 3 players, 3 video viewers, 6 total clients, 150.0s duration
+Führe Szenario aus: balanced_load
+Beschreibung: Gleichmäßige Lastverteilung
+Test-Konfiguration: 3 Spieler, 3 Video-Zuschauer, 6 Clients gesamt, 150.0s Dauer
 
-🧪 Running balanced_load for p2p
-👥 Creating 3 players and 3 video viewers
-⏳ Creating players with staggered delays...
-🔧 Creating client player-1 for p2p (player)
-🌐 Launching separate browser for player-1...
-✅ Browser launched for player-1
-📄 Creating page for player-1...
-📍 Navigating player-1 to http://localhost:5173/p2p-client
-✅ player-1 successfully navigated
-⏳ Waiting for player-1 (player) page to be ready (max 5s)...
-✅ player-1 is connected and ready
-📊 Starting metrics collection for player-1
-✅ Client player-1 created successfully
+Führe balanced_load für p2p aus
+Erstelle 3 Spieler und 3 Video-Zuschauer
+Erstelle Spieler mit gestaffelten Verzögerungen...
+Erstelle Client player-1 für p2p (Spieler)
+Starte separaten Browser für player-1...
+Browser gestartet für player-1
+Erstelle Seite für player-1...
+Navigiere player-1 zu http://localhost:5173/p2p-client
+player-1 erfolgreich navigiert
+Warte auf player-1 (Spieler) Seite bereit (max 5s)...
+player-1 ist verbunden und bereit
+Starte Metriken-Sammlung für player-1
+Client player-1 erfolgreich erstellt
 
-📊 Starting server metrics collection...
-📊 Started metrics collection for P2P Signaling Server: bd118402-...
+Starte Server-Metriken-Sammlung...
+Gestartete Metriken-Sammlung für P2P Signaling Server: bd118402-...
 
-⏱️ Running test for 180.0 seconds...
+Führe Test für 150.0 Sekunden aus...
 
-📊 Stopping server metrics collection...
-📊 Stopped metrics collection for P2P Signaling Server: 180 data points
-📊 Collected 180 server metrics from p2p-server
-✅ Test completed: 1847 metrics collected
+Stoppe Server-Metriken-Sammlung...
+Gestoppte Metriken-Sammlung für P2P Signaling Server: 150 Datenpunkte
+Gesammelt 150 Server-Metriken von p2p-server
+Test abgeschlossen: 1247 Metriken gesammelt
 
-📊 balanced_load Results:
-   P2P: 2.1 Mbps bandwidth, 45.2 MB memory
-   C-S: 1.8 Mbps bandwidth, 38.7 MB memory  
-   Winner: P2P (16.7% higher bandwidth)
-   Statistical significance: p=0.032 (significant)
+balanced_load Ergebnisse:
+   P2P: 2.1 Mbps Bandbreite, 45.2 MB Speicher
+   C-S: 1.8 Mbps Bandbreite, 38.7 MB Speicher  
+   Gewinner: P2P (16.7% höhere Bandbreite)
+   Statistische Signifikanz: p=0.032 (signifikant)
 
-🖥️ SERVER METRICS
+SERVER-METRIKEN
 P2P-SERVER:
-   Duration: 180.0s
-   Data Points: 180
-   Avg Connected Peers: 10.0
-   Total Signal Messages: 247
+   Dauer: 150.0s
+   Datenpunkte: 150
+   Durchschn. verbundene Peers: 6.0
+   Gesamt Signal-Nachrichten: 187
 
-💾 Results saved to results/raw_results_20250130_143052.json
-📄 Summary report saved to results/summary_20250130_143052.md
+Ergebnisse gespeichert in results/raw_results_20250130_143052.json
+Zusammenfassungsbericht gespeichert in results/summary_20250130_143052.md
 ```
 
-## 🔬 Research Applications
+## Forschungsanwendungen
 
-### Academic Usage
-This framework is suitable for:
-- ✅ **Real Performance Benchmarking**: Actual VR streaming measurements
-- ✅ **Network Protocol Analysis**: WebRTC vs WebSocket performance
-- ✅ **Browser Resource Studies**: Real CPU/memory usage patterns
-- ✅ **Scalability Research**: Genuine multi-client testing
+### Akademische Verwendung
+Dieses Framework ist geeignet für:
+- Echte Performance-Benchmarks: Tatsächliche VR-Streaming-Messungen
+- Netzwerkprotokoll-Analyse: WebRTC vs WebSocket-Performance
+- Browser-Ressourcen-Studien: Echte CPU/Speicher-Nutzungsmuster
+- Skalierbarkeits-Forschung: Genuine Multi-Client-Tests
 
-### Publication Quality
-- Statistical rigor with proper significance testing
-- Reproducible methodology with version control
-- Comprehensive documentation and transparency
-- Raw data export for independent analysis
+### Publikationsqualität
+- Statistische Strenge mit ordnungsgemäßen Signifikanz-Tests
+- Reproduzierbare Methodik mit Versionskontrolle
+- Umfassende Dokumentation und Transparenz
+- Rohdaten-Export für unabhängige Analyse
 
-## 🚀 Technical Implementation Details
+## Technische Implementierungsdetails
 
-### Browser Automation Strategy
+### Browser-Automatisierungs-Strategie
 
-The framework uses sophisticated browser management techniques:
+Das Framework verwendet ausgeklügelte Browser-Management-Techniken:
 
 ```python
-# Separate browser instances per client for isolation
+# Separate Browser-Instanzen pro Client für Isolation
 browser = await playwright_instance.chromium.launch(**launch_options)
 self.browsers[client_id] = browser
 
-# Hardware acceleration for WebGL VR rendering
+# Hardware-Beschleunigung für WebGL VR-Rendering
 launch_args = [
     '--enable-gpu',
     '--enable-webgl',
@@ -416,12 +378,12 @@ launch_args = [
 ]
 ```
 
-### Metrics Collection Implementation
+### Metriken-Sammlungs-Implementierung
 
-Real-time performance data is extracted using JavaScript evaluation:
+Echtzeit-Performance-Daten werden mit JavaScript-Evaluierung extrahiert:
 
 ```python
-# Extract real browser performance metrics
+# Extrahiere echte Browser-Performance-Metriken
 real_metrics = await page.evaluate("""
     () => {
         const nav = performance.getEntriesByType('navigation')[0];
@@ -437,140 +399,52 @@ real_metrics = await page.evaluate("""
 """)
 ```
 
-### Statistical Analysis Pipeline
+### Statistische Analyse-Pipeline
 
-The framework implements rigorous statistical methods:
+Das Framework implementiert rigorose statistische Methoden:
 
 ```python
 def calculate_comparison(self):
-    # Extract metrics for comparison
-    p2p_latencies = [m.latency for m in self.p2p_result.metrics]
-    cs_latencies = [m.latency for m in self.clientserver_result.metrics]
+    # Extrahiere Metriken für Vergleich
+    p2p_bandwidth = [m.bandwidth for m in self.p2p_result.metrics]
+    cs_bandwidth = [m.bandwidth for m in self.clientserver_result.metrics]
     
-    # Perform t-tests
-    latency_ttest = stats.ttest_ind(p2p_latencies, cs_latencies)
+    # Führe T-Tests durch
+    bandwidth_ttest = stats.ttest_ind(p2p_bandwidth, cs_bandwidth)
     
-    # Calculate effect sizes (Cohen's d)
-    effect_size = cohens_d(p2p_latencies, cs_latencies)
+    # Berechne Effektgrößen (Cohen's d)
+    effect_size = cohens_d(p2p_bandwidth, cs_bandwidth)
 ```
 
-## 🔬 Research Applications
+## Abhängigkeiten
 
-### Academic Quality Standards
+### Kernbibliotheken
 
-This framework meets high academic standards for VR performance research:
+Das Framework baut auf robusten, gut gewarteten Python-Paketen auf:
 
-- **Reproducible Methodology**: Version-controlled test scenarios and configurations
-- **Statistical Rigor**: Proper significance testing with p-values and effect sizes
-- **Real-World Validity**: Actual browser instances, not simulated clients
-- **Comprehensive Documentation**: Detailed technical implementation and usage guides
+- **playwright==1.48.0**: Moderne Browser-Automatisierung mit Chromium-Support
+- **scipy==1.14.1**: Statistische Analyse und Hypothesentests
+- **pandas==2.2.3** & **numpy==2.0.2**: Datenverarbeitung und numerische Analyse
+- **httpx==0.27.2**: Async HTTP-Client für Server-Gesundheitsprüfungen
+- **psutil==6.0.0**: System-Ressourcenüberwachung und Prozess-Management
 
-### Future Enhancement Opportunities
+### Entwicklung und Benutzererfahrung
+- **rich==13.8.1**: Schöne Terminal-Ausgabe mit Farben und Formatierung
+- **tqdm==4.66.5**: Fortschrittsbalken für langwierige Test-Ausführung
 
-The framework is designed for extensibility:
+### Analyse und Berichterstattung
+- **matplotlib==3.9.2** & **seaborn==0.13.2**: Statistische Visualisierung
+- **jinja2==3.1.4**: Template-basierte Berichtsgenerierung
+- **markdown==3.7.0**: Markdown-Berichtsformatierung
 
-- **Multi-Browser Support**: Firefox, Safari, Edge testing capabilities
-- **Cloud Testing**: Distributed testing across geographical regions
-- **Real-Time Dashboard**: Live monitoring and visualization during tests
-- **CI/CD Integration**: Automated regression testing in development pipelines
-- **Hardware Metrics**: GPU usage monitoring and VR headset integration
-- **Network Simulation**: Controlled latency/bandwidth testing environments
+## Framework-Vorteile
 
-## 📚 Dependencies
+Dieses Python-Framework stellt einen bedeutenden Fortschritt in der VR-Performance-Testing-Methodik dar:
 
-### Core Libraries
+- Echte Browser-Automatisierung: Tatsächliche Chromium-Instanzen mit WebGL VR-Rendering
+- Statistische Strenge: Akademische Analyse mit ordnungsgemäßem Signifikanz-Test
+- Architektur-Flexibilität: Unterstützung für sowohl P2P- als auch Client-Server-Tests
+- Skalierbares Design: Handhabung von 2-30+ gleichzeitigen VR-Clients mit realistischer Staffelung
+- Forschungsbereit: Publikationsqualitäts-Ergebnisse mit umfassender Dokumentation
 
-The framework builds on robust, well-maintained Python packages:
-
-- **playwright==1.48.0**: Modern browser automation with Chromium support
-- **scipy==1.14.1**: Statistical analysis and hypothesis testing
-- **pandas==2.2.3** & **numpy==2.0.2**: Data processing and numerical analysis
-- **httpx==0.27.2**: Async HTTP client for server health checks
-- **psutil==6.0.0**: System resource monitoring and process management
-
-### Development and User Experience
-- **rich==13.8.1**: Beautiful terminal output with colors and formatting
-- **tqdm==4.66.5**: Progress bars for long-running test execution
-- **pydantic==2.9.2**: Type validation and settings management
-
-### Analysis and Reporting
-- **matplotlib==3.9.2** & **seaborn==0.13.2**: Statistical visualization
-- **jinja2==3.1.4**: Template-based report generation
-- **markdown==3.7.0**: Markdown report formatting
-
-## 🤝 Contributing and Development
-
-### Development Setup
-
-1. **Clone and Setup Environment**
-   ```bash
-   git clone <repository-url>
-   cd load-tests-python
-   python3 setup.py
-   source venv/bin/activate  # On macOS/Linux
-   # or venv\Scripts\activate  # On Windows
-   ```
-
-2. **Verify Installation**
-   ```bash
-   python main.py comparison --scenario baseline_2_clients --debug
-   ```
-
-3. **Code Structure for Extensions**
-   - **models.py**: Add new data types, metrics, or statistical methods
-   - **browser_manager.py**: Extend browser automation or metrics collection
-   - **server_manager.py**: Add new server types or management features
-   - **main.py**: Implement new CLI commands or orchestration logic
-
-### Development Guidelines
-
-- **Type Safety**: Use type hints throughout for better IDE support
-- **Async/Await**: Follow async patterns for I/O operations
-- **Error Handling**: Implement comprehensive error recovery
-- **Logging**: Use structured logging with appropriate levels
-- **Testing**: Validate changes with multiple test scenarios
-
-## 📄 License
-
-MIT License - Free for academic and commercial use.
-
-## 🎯 Project Context
-
-This Python load testing framework is part of a comprehensive VR video streaming research project that compares two fundamental architectures:
-
-### Architecture Comparison
-
-**P2P Architecture** (WebRTC Direct Connections)
-- Direct browser-to-browser video streaming
-- Quadratic connection scaling (N×(N-1)/2 connections)
-- Low latency but high client bandwidth requirements
-- Best for small groups (2-10 clients)
-
-**Client-Server Architecture** (WebRTC Star Topology)
-- Video streams relayed through central WebRTC relay server
-- Linear connection scaling (N connections total, P×V streams processed)
-- Server processes N×M streams where N=players, M=viewers
-- Higher latency but only server needs to scale for more users
-- Best for large groups (15+ clients) where "only the server grows"
-
-### Academic Research Goals
-
-This framework enables rigorous academic research into:
-- **Scalability Thresholds**: At what point does each architecture become optimal?
-- **Network Protocol Performance**: WebRTC vs WebSocket streaming efficiency
-- **Browser Resource Utilization**: Real CPU/memory usage patterns in VR contexts
-- **Statistical Significance**: Proper hypothesis testing with effect size analysis
-
----
-
-## 🎉 Framework Advantages
-
-This Python framework represents a significant advancement in VR performance testing methodology:
-
-- **✅ Real Browser Automation**: Actual Chromium instances with WebGL VR rendering
-- **✅ Statistical Rigor**: Academic-quality analysis with proper significance testing
-- **✅ Architecture Flexibility**: Support for both P2P and Client-Server testing
-- **✅ Scalable Design**: Handle 2-30+ concurrent VR clients with realistic staggering
-- **✅ Research Ready**: Publication-quality results with comprehensive documentation
-
-**Ideal for researchers, developers, and organizations requiring validated VR streaming performance data.**
+**Ideal für Forscher, Entwickler und Organisationen, die validierte VR-Streaming-Performance-Daten benötigen.**
