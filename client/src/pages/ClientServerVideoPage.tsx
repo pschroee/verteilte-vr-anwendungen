@@ -227,6 +227,16 @@ export default function ClientServerVideoPage() {
             createServerConnection().catch(console.error)
         }, 2000) // Give time for registration
 
+        // Handle stream available notifications from server
+        sock.on("webrtc-stream-available", (data: { playerId: string; playerName: string }) => {
+            console.log(`📺 Server notified that stream is available from: ${data.playerName}`)
+        })
+
+        // Handle viewer request stream events
+        sock.on("viewer-request-stream", (data: { viewerId: string }) => {
+            console.log(`📡 Server requested viewer to connect for stream`)
+        })
+
         // LEGACY: Handle WebRTC offers from players (keeping for compatibility)
         const playerConnections = new Map<string, RTCPeerConnection>()
         
