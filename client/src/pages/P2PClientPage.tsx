@@ -732,16 +732,44 @@ export default function P2PClientPage() {
                     })
                 }
 
-                // Add stream to all existing viewer peer connections
-                console.log(`📺 Canvas stream ready, processing ${viewerPeersRef.current.size} viewers (${pendingViewersRef.current.size} pending)`)
+                // Add stream to ALL existing peer connections (will be removed from clients later)
+                console.log(`📺 Canvas stream ready, adding to ${Object.keys(peersRef.current).length} existing connections`)
                 
-                // Process all viewers (existing and pending)
-                viewerPeersRef.current.forEach(peerId => {
-                    addVideoTracksToViewer(peerId)
+                Object.entries(peersRef.current).forEach(([peerId, pc]) => {
+                    // Check if this connection already has video tracks
+                    const senders = pc.getSenders()
+                    const hasVideoSender = senders.some(sender => 
+                        sender.track && sender.track.kind === 'video'
+                    )
+                    
+                    if (!hasVideoSender) {
+                        console.log(`📹 Adding video tracks to existing connection ${peerId}`)
+                        stream.getTracks().forEach((track) => {
+                            pc.addTrack(track, stream)
+                        })
+                        
+                        // If connection is already established, we need to renegotiate
+                        if (pc.connectionState === 'connected') {
+                            console.log(`🔄 Triggering renegotiation for ${peerId} after adding tracks`)
+                            pc.createOffer()
+                                .then(offer => pc.setLocalDescription(offer))
+                                .then(() => {
+                                    if (pc.localDescription && socketRef.current) {
+                                        const payload = {
+                                            from: socketRef.current.id,
+                                            to: peerId,
+                                            signal: { sdp: pc.localDescription }
+                                        }
+                                        socketRef.current.emit("signal", payload)
+                                        console.log(`📤 Sent renegotiation offer to ${peerId}`)
+                                    }
+                                })
+                                .catch(err => console.error(`Renegotiation error for ${peerId}:`, err))
+                        }
+                    } else {
+                        console.log(`✅ Connection ${peerId} already has video tracks`)
+                    }
                 })
-                
-                // Clear pending viewers since they've been processed
-                pendingViewersRef.current.clear()
 
                 console.log('✅ Canvas capture setup complete')
 
