@@ -76,7 +76,7 @@ class LoadTestOrchestrator:
             logger.error(f"❌ Failed to load scenarios: {e}")
             return False
     
-    async def run_single_test(self, scenario: TestScenario, architecture: Architecture) -> Optional[TestResult]:
+    async def run_single_test(self, scenario: TestScenario, architecture: Architecture, server_manager=None) -> Optional[TestResult]:
         """Run a single test scenario"""
         logger.info(f"🧪 Running {scenario.name} for {architecture.value}")
         total_clients = scenario.client_count + scenario.video_client_count
@@ -161,9 +161,26 @@ class LoadTestOrchestrator:
             if total_successful == 0:
                 raise Exception("No clients were created successfully")
             
+            # Start server metrics collection if server_manager is available
+            if server_manager:
+                logger.info("📊 Starting server metrics collection...")
+                await server_manager.start_all_metrics_collection()
+            
             # Run test for specified duration
             logger.info(f"⏱️ Running test for {scenario.duration/1000} seconds...")
             await asyncio.sleep(scenario.duration / 1000)
+            
+            # Stop server metrics collection
+            if server_manager:
+                logger.info("📊 Stopping server metrics collection...")
+                server_metrics = await server_manager.stop_all_metrics_collection()
+                result.server_metrics = server_metrics
+                
+                # Log server metrics summary
+                for server_name, metrics_data in server_metrics.items():
+                    metrics_count = len(metrics_data.get('metrics', []))
+                    logger.info(f"📊 Collected {metrics_count} server metrics from {server_name}")
+            
             
             result.end_time = datetime.now()
             result.success = True
@@ -216,7 +233,7 @@ class LoadTestOrchestrator:
                 logger.info(f"📝 Description: {scenario.description}")
                 
                 # Run P2P test
-                p2p_result = await self.run_single_test(scenario, Architecture.P2P)
+                p2p_result = await self.run_single_test(scenario, Architecture.P2P, server_manager)
                 if not p2p_result or not p2p_result.success:
                     logger.error(f"❌ P2P test failed for {scenario.name}")
                     continue
@@ -226,7 +243,7 @@ class LoadTestOrchestrator:
                 await asyncio.sleep(10)
                 
                 # Run Client-Server test
-                cs_result = await self.run_single_test(scenario, Architecture.CLIENT_SERVER)
+                cs_result = await self.run_single_test(scenario, Architecture.CLIENT_SERVER, server_manager)
                 if not cs_result or not cs_result.success:
                     logger.error(f"❌ Client-Server test failed for {scenario.name}")
                     continue
@@ -263,7 +280,9 @@ class LoadTestOrchestrator:
             raw_data.append({
                 'scenario': comp.scenario_name,
                 'p2p_metrics': [m.to_dict() for m in comp.p2p_result.metrics],
+                'p2p_server_metrics': comp.p2p_result.server_metrics,
                 'clientserver_metrics': [m.to_dict() for m in comp.clientserver_result.metrics],
+                'clientserver_server_metrics': comp.clientserver_result.server_metrics,
                 'comparison_stats': comp.comparison_stats,
                 'statistical_tests': comp.statistical_tests
             })
@@ -354,6 +373,35 @@ class LoadTestOrchestrator:
         print(f"   Success Rate: {result.summary_stats.get('connection_success_rate', 0):.1f}%")
         print(f"   Unique Clients: {result.summary_stats.get('unique_clients', 0)}")
         
+        # Server metrics summary
+        if result.server_metrics:
+            print(f"\n🖥️ SERVER METRICS")
+            print("-" * 40)
+            for server_name, server_data in result.server_metrics.items():
+                metrics = server_data.get('metrics', [])
+                if metrics:
+                    print(f"📊 {server_name.upper()}:")
+                    print(f"   Duration: {server_data.get('duration', 0)/1000:.1f}s")
+                    print(f"   Data Points: {len(metrics)}")
+                    
+                    # Calculate averages for last few measurements
+                    recent_metrics = metrics[-10:] if len(metrics) >= 10 else metrics
+                    if recent_metrics:
+                        if 'connectedPeers' in recent_metrics[0]:
+                            # P2P server metrics
+                            avg_peers = sum(m.get('connectedPeers', 0) for m in recent_metrics) / len(recent_metrics)
+                            total_signals = recent_metrics[-1].get('signalMessages', 0)
+                            print(f"   Avg Connected Peers: {avg_peers:.1f}")
+                            print(f"   Total Signal Messages: {total_signals}")
+                        elif 'connectedPlayers' in recent_metrics[0]:
+                            # Client-server metrics
+                            avg_players = sum(m.get('connectedPlayers', 0) for m in recent_metrics) / len(recent_metrics)
+                            avg_viewers = sum(m.get('connectedViewers', 0) for m in recent_metrics) / len(recent_metrics)
+                            total_video_frames = recent_metrics[-1].get('videoFrames', 0)
+                            print(f"   Avg Players: {avg_players:.1f}")
+                            print(f"   Avg Viewers: {avg_viewers:.1f}")
+                            print(f"   Total Video Frames: {total_video_frames}")
+        
         print("="*80)
         print("✨ Single test completed!")
         print("="*80 + "\n")
@@ -408,7 +456,7 @@ async def main():
             await server_manager.start_servers_for_architecture(args.architecture)
             
             try:
-                result = await orchestrator.run_single_test(scenario, architecture)
+                result = await orchestrator.run_single_test(scenario, architecture, server_manager)
                 if result and result.success:
                     # Print detailed results to console
                     orchestrator.print_single_test_results(result)

@@ -9,7 +9,8 @@ import subprocess
 import signal
 import time
 import httpx
-from typing import Dict, List, Optional
+import json
+from typing import Dict, List, Optional, Any
 from pathlib import Path
 import os
 import psutil
@@ -22,6 +23,7 @@ class ServerManager:
     def __init__(self, project_root: Path):
         self.project_root = project_root
         self.processes: Dict[str, subprocess.Popen] = {}
+        self.metrics_sessions: Dict[str, str] = {}  # server_name -> session_id mapping
         self.server_configs = {
             'frontend': {
                 'name': 'Frontend Dev Server',
@@ -49,6 +51,76 @@ class ServerManager:
             }
         }
         self.startup_timeout = 120  # seconds
+        
+    async def start_metrics_collection(self, server_name: str) -> Optional[str]:
+        """Start metrics collection for a specific server"""
+        config = self.server_configs.get(server_name)
+        if not config or 'health_url' not in config:
+            logger.warning(f"No metrics available for {server_name}")
+            return None
+        
+        # Only start metrics for servers that support it (not frontend)
+        if server_name == 'frontend':
+            return None
+            
+        try:
+            base_url = config['health_url'].replace('/health', '')
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.post(f"{base_url}/metrics/start")
+                if response.status_code == 200:
+                    data = response.json()
+                    session_id = data.get('sessionId')
+                    self.metrics_sessions[server_name] = session_id
+                    logger.info(f"📊 Started metrics collection for {config['name']}: {session_id}")
+                    return session_id
+                else:
+                    logger.warning(f"Failed to start metrics for {server_name}: {response.status_code}")
+                    return None
+        except Exception as e:
+            logger.warning(f"Error starting metrics collection for {server_name}: {e}")
+            return None
+    
+    async def stop_metrics_collection(self, server_name: str) -> Optional[Dict[str, Any]]:
+        """Stop metrics collection for a specific server and return the data"""
+        config = self.server_configs.get(server_name)
+        session_id = self.metrics_sessions.get(server_name)
+        
+        if not config or not session_id or 'health_url' not in config:
+            return None
+            
+        try:
+            base_url = config['health_url'].replace('/health', '')
+            async with httpx.AsyncClient(timeout=30.0) as client:  # Longer timeout for data retrieval
+                response = await client.post(f"{base_url}/metrics/stop?sessionId={session_id}")
+                if response.status_code == 200:
+                    metrics_data = response.json()
+                    logger.info(f"📊 Stopped metrics collection for {config['name']}: {len(metrics_data.get('metrics', []))} data points")
+                    del self.metrics_sessions[server_name]
+                    return metrics_data
+                else:
+                    logger.warning(f"Failed to stop metrics for {server_name}: {response.status_code}")
+                    return None
+        except Exception as e:
+            logger.warning(f"Error stopping metrics collection for {server_name}: {e}")
+            return None
+    
+    async def start_all_metrics_collection(self) -> Dict[str, str]:
+        """Start metrics collection for all running servers that support it"""
+        sessions = {}
+        for server_name in self.processes.keys():
+            session_id = await self.start_metrics_collection(server_name)
+            if session_id:
+                sessions[server_name] = session_id
+        return sessions
+    
+    async def stop_all_metrics_collection(self) -> Dict[str, Dict[str, Any]]:
+        """Stop metrics collection for all servers and return all data"""
+        all_metrics = {}
+        for server_name in list(self.metrics_sessions.keys()):
+            metrics_data = await self.stop_metrics_collection(server_name)
+            if metrics_data:
+                all_metrics[server_name] = metrics_data
+        return all_metrics
         
     async def start_servers_for_architecture(self, architecture: str) -> bool:
         """Start servers required for specific architecture"""

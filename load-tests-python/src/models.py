@@ -73,6 +73,7 @@ class TestResult:
     success: bool = True
     error_message: Optional[str] = None
     metrics: List[ClientMetrics] = field(default_factory=list)
+    server_metrics: Dict[str, Dict] = field(default_factory=dict)  # server_name -> metrics_data
     summary_stats: Dict[str, float] = field(default_factory=dict)
     
     @property
