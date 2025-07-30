@@ -34,9 +34,10 @@ This project implements a P2P VR video streaming architecture:
 - **WebRTC**: Server-side WebRTC using @koush/wrtc for video stream relay
 
 ### 4. Load Testing Framework (`/load-tests/`)
-- **Academic-quality performance comparison framework**
-- **Puppeteer-based automated testing**
-- **Statistical analysis with publication-ready reports**
+- **Python-based real browser automation using Playwright**
+- **Academic-quality performance comparison with statistical analysis**
+- **Real VR scene rendering and WebRTC connection testing**
+- **WebRTC star topology metrics tracking for clientserver architecture**
 
 ## Critical Technical Details
 
@@ -78,38 +79,38 @@ const tracks = stream.getTracks()
 ## Load Testing Framework
 
 ### Purpose
-Generate academic-quality performance data for P2P architecture across different scales (2-30 clients).
+Generate academic-quality performance data comparing P2P vs Client-Server WebRTC architectures across different scales (2-30 clients).
 
 ### Components
-- **Puppeteer Client Spawner**: Automated browser simulation
-- **Metrics Collector**: Real-time performance monitoring
-- **P2P Test Runner**: P2P architecture testing
-- **Academic Report Generator**: Statistical analysis with LaTeX/CSV/HTML output
+- **Playwright Browser Manager**: Real browser automation with hardware-accelerated VR rendering
+- **Server Manager**: Multi-server coordination and WebRTC metrics collection  
+- **Statistical Analysis**: Built-in scipy integration with t-tests and effect sizes
+- **Real Browser Testing**: Actual VR scenes and WebRTC connections, not simulated clients
 
 ### Usage
 ```bash
-# Start servers first
-cd p2p-server && npm run dev      # Port 3001  
-cd client && npm run dev          # Port 5173
-
-# Run load tests
+# Setup environment
 cd load-tests
-npm run test:comparison           # Full comparison
-npm run test:dry-run             # Verify setup
+python3 setup.py
+source venv/bin/activate
+
+# Run comparison tests
+python main.py comparison
+python main.py single --scenario baseline_2_clients --architecture clientserver
 ```
 
 ### Test Scenarios
-- `baseline_2_clients` - Basic comparison (60s)
-- `small_scale_5_clients` - Small groups (120s)
-- `medium_scale_10_clients` - Medium scale (180s)
-- `large_scale_15_clients` - Large groups (300s)
-- `stress_test_20_clients` - High load (300s)
-- `extreme_scale_30_clients` - Maximum capacity (300s)
+- `baseline_2_clients` - Basic comparison (1 player, 1 viewer, 15s)
+- `small_scale_5_clients` - Small groups (3 players, 2 viewers, 120s)
+- `medium_scale_10_clients` - Medium scale (7 players, 3 viewers, 180s)
+- `large_scale_15_clients` - Large groups (10 players, 5 viewers, 300s)
+- `stress_test_20_clients` - High load (13 players, 7 viewers, 300s)
+- `extreme_scale_30_clients` - Maximum capacity (20 players, 10 viewers, 300s)
 
 ### Generated Reports
-- **LaTeX**: Publication-ready academic format
-- **CSV**: Raw data for statistical software
-- **HTML**: Interactive dashboards
+- **JSON**: Raw metrics data for statistical software
+- **Markdown**: Human-readable summary reports
+- **Console Output**: Real-time detailed results with statistical analysis
 - **Statistical Analysis**: T-tests, effect sizes, confidence intervals
 
 ## Development Commands
@@ -131,10 +132,11 @@ npm run dev      # P2P signaling (port 3001)
 ### Load Testing
 ```bash
 cd load-tests
-npm run test:comparison     # Full academic comparison
-npm run test:p2p           # P2P architecture only
-npm run test:clientserver  # Client-server only
-npm run report             # Generate reports from existing data
+python3 setup.py                    # Setup environment
+source venv/bin/activate            # Activate venv
+python main.py comparison           # Full academic comparison
+python main.py single --scenario baseline_2_clients --architecture p2p
+python main.py single --scenario baseline_2_clients --architecture clientserver
 ```
 
 ## Known Issues & Solutions
