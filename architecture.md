@@ -354,21 +354,36 @@ Client A → Video Stream → Client C (unnecessary)
 Client A → Video Stream → Viewer D (needed)
 ```
 
-**Solution**: Intelligent peer type detection and selective video streaming:
+**Solution**: Explicit peer identification with hybrid track management:
 
 ```typescript
-// Automatic peer type detection based on data channel messages
-const clientPeersRef = useRef<Set<string>>(new Set())
+// ClientHello protocol for explicit peer identification
+type ChannelMessage = 
+    | { type: "clientHello"; clientType: "p2p-client" | "p2p-viewer" }
+    | { type: "newPlayer"; player: PlayerState }
+    // ... other message types
 
-// Detect clients vs viewers by monitoring data channel messages
+// Hybrid approach: add tracks initially, remove from clients
+const createPeerConnection = (remoteId: string) => {
+    const pc = new RTCPeerConnection(iceConfig)
+    
+    // Add video tracks initially during WebRTC negotiation
+    if (canvasStreamRef.current) {
+        canvasStreamRef.current.getTracks().forEach(track => {
+            pc.addTrack(track, canvasStreamRef.current!)
+        })
+    }
+    
+    return pc
+}
+
+// Remove tracks after peer identification
 switch (msg.type) {
-    case "newPlayer":
-    case "playerMoved":
-    case "playerNameChange":
-        // Mark as client and remove video tracks
-        if (!clientPeersRef.current.has(peerId)) {
-            clientPeersRef.current.add(peerId)
-            removeVideoTracksFromClient(peerId)
+    case "clientHello":
+        if (msg.clientType === "p2p-client") {
+            removeVideoTracksFromClient(peerId) // Remove unnecessary tracks
+        } else if (msg.clientType === "p2p-viewer") {
+            // Keep tracks (already added during negotiation)
         }
         break
 }
@@ -382,10 +397,11 @@ Client C → Video Stream → Viewer D (only)
 ```
 
 **Implementation Details**:
-1. **Peer Detection**: Automatically identifies clients by monitoring data channel messages
-2. **Dynamic Track Removal**: Uses `RTCPeerConnection.removeTrack()` to eliminate unnecessary video streams
-3. **Connection Preservation**: Maintains WebRTC connections for data channel communication
-4. **Transparent Operation**: No changes required to signaling protocol or viewer interfaces
+1. **ClientHello Protocol**: Peers explicitly identify as "p2p-client" or "p2p-viewer" on connection
+2. **Hybrid Track Management**: Video tracks added initially to all connections, removed from clients after identification
+3. **WebRTC Integration**: Track management happens during initial negotiation to avoid renegotiation complexity
+4. **Timing Independence**: Works regardless of canvas availability or connection order
+5. **Connection Preservation**: Maintains WebRTC connections for data channel communication
 
 **Impact**:
 - **Bandwidth Reduction**: ~67% reduction in video bandwidth for typical scenarios
