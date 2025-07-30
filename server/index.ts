@@ -1,5 +1,6 @@
 import { createServer } from "http"
 import { Server } from "socket.io"
+import { randomUUID } from "crypto"
 
 interface PlayerState {
     id: string
@@ -7,12 +8,49 @@ interface PlayerState {
     position: { x: number; y: number; z: number }
 }
 
+// Metrics collection system
+interface MetricsData {
+    timestamp: number
+    connectedPlayers: number
+    connectedViewers: number
+    totalConnections: number
+    totalDisconnections: number
+    activeStreams: number
+    videoFrames: number
+    webrtcConnections: number
+    bandwidth: {
+        bytesIn: number
+        bytesOut: number
+        videoDataBytes: number
+    }
+    serverUptime: number
+}
+
+interface MetricsSession {
+    id: string
+    startTime: number
+    isActive: boolean
+    data: MetricsData[]
+}
+
 const players: Record<string, PlayerState> = {}
 const viewers: Set<string> = new Set()
 const activeStreams: Set<string> = new Set()
 
+let totalConnections = 0
+let totalDisconnections = 0
+let videoFrames = 0
+let webrtcConnections = 0
+let bytesIn = 0
+let bytesOut = 0
+let videoDataBytes = 0
+const serverStartTime = Date.now()
+const activeSessions = new Map<string, MetricsSession>()
+
 const httpServer = createServer((req, res) => {
-    if (req.url === '/health') {
+    const url = new URL(req.url || '', `http://${req.headers.host}`)
+    
+    if (url.pathname === '/health') {
         res.writeHead(200, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({ 
             status: 'ok', 
@@ -20,6 +58,46 @@ const httpServer = createServer((req, res) => {
             viewers: viewers.size,
             activeStreams: activeStreams.size
         }))
+    } else if (url.pathname === '/metrics/start' && req.method === 'POST') {
+        const sessionId = randomUUID()
+        const session: MetricsSession = {
+            id: sessionId,
+            startTime: Date.now(),
+            isActive: true,
+            data: []
+        }
+        activeSessions.set(sessionId, session)
+        
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ sessionId, message: 'Metrics collection started' }))
+        
+        console.log(`📊 Started metrics collection session: ${sessionId}`)
+    } else if (url.pathname === '/metrics/stop' && req.method === 'POST') {
+        const sessionId = url.searchParams.get('sessionId')
+        if (!sessionId || !activeSessions.has(sessionId)) {
+            res.writeHead(400, { 'Content-Type': 'application/json' })
+            res.end(JSON.stringify({ error: 'Invalid or missing sessionId' }))
+            return
+        }
+        
+        const session = activeSessions.get(sessionId)!
+        session.isActive = false
+        
+        const metricsData = {
+            sessionId,
+            startTime: session.startTime,
+            endTime: Date.now(),
+            duration: Date.now() - session.startTime,
+            serverType: 'client-server',
+            metrics: session.data
+        }
+        
+        activeSessions.delete(sessionId)
+        
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify(metricsData))
+        
+        console.log(`📊 Stopped metrics collection session: ${sessionId}, collected ${session.data.length} data points`)
     } else {
         res.writeHead(404)
         res.end('Not Found')
@@ -31,8 +109,38 @@ const io = new Server(httpServer, {
 
 let playerCounter = 1
 
+// Helper function to collect metrics
+function collectMetrics(): MetricsData {
+    return {
+        timestamp: Date.now(),
+        connectedPlayers: Object.keys(players).length,
+        connectedViewers: viewers.size,
+        totalConnections,
+        totalDisconnections,
+        activeStreams: activeStreams.size,
+        videoFrames,
+        webrtcConnections,
+        bandwidth: {
+            bytesIn,
+            bytesOut,
+            videoDataBytes
+        },
+        serverUptime: Date.now() - serverStartTime
+    }
+}
+
+// Periodic metrics collection
+setInterval(() => {
+    activeSessions.forEach(session => {
+        if (session.isActive) {
+            session.data.push(collectMetrics())
+        }
+    })
+}, 1000) // Collect every second
+
 io.on("connection", (socket) => {
     console.log(`🔌 Client connected: ${socket.id}`)
+    totalConnections++
     
     // Wait for client to identify itself as player or viewer
     socket.on("registerAsPlayer", () => {
@@ -139,28 +247,38 @@ io.on("connection", (socket) => {
     // WebRTC signaling relay - Server acts as signaling hub between players and viewers
     socket.on("webrtc-offer", (data: { playerId: string; offer: RTCSessionDescriptionInit; targetViewerId?: string }) => {
         console.log(`🤝 Received WebRTC offer from player: ${players[socket.id]?.name} (${socket.id})`)
+        webrtcConnections++
+        
+        const offerSize = JSON.stringify(data).length
+        bytesIn += offerSize
         
         if (data.targetViewerId) {
             // Direct offer to specific viewer
             const viewerSocket = io.sockets.sockets.get(data.targetViewerId)
             if (viewerSocket) {
-                viewerSocket.emit("webrtc-offer", {
+                const message = {
                     playerId: socket.id,
                     PlayerName: players[socket.id]?.name,
                     offer: data.offer
-                })
+                }
+                viewerSocket.emit("webrtc-offer", message)
+                bytesOut += JSON.stringify(message).length
                 console.log(`📤 Relayed WebRTC offer to viewer: ${data.targetViewerId}`)
             }
         } else {
             // Broadcast offer to all viewers (they can choose to accept)
+            const message = {
+                playerId: socket.id,
+                playerName: players[socket.id]?.name,
+                offer: data.offer
+            }
+            const messageSize = JSON.stringify(message).length
+            
             viewers.forEach(viewerId => {
                 const viewerSocket = io.sockets.sockets.get(viewerId)
                 if (viewerSocket) {
-                    viewerSocket.emit("webrtc-offer", {
-                        playerId: socket.id,
-                        playerName: players[socket.id]?.name,
-                        offer: data.offer
-                    })
+                    viewerSocket.emit("webrtc-offer", message)
+                    bytesOut += messageSize
                 }
             })
             console.log(`📡 Broadcasted WebRTC offer to ${viewers.size} viewers`)
@@ -209,15 +327,21 @@ io.on("connection", (socket) => {
             const bytesReceived = data.chunk.byteLength
             console.log(`📊 Received ${bytesReceived} bytes from player ${players[socket.id].name}`)
             
+            bytesIn += bytesReceived
+            videoDataBytes += bytesReceived
+            videoFrames++
+            
             // Relay to all viewers with bandwidth tracking
             viewers.forEach(viewerId => {
                 const viewerSocket = io.sockets.sockets.get(viewerId)
                 if (viewerSocket) {
-                    viewerSocket.emit("videoStream", {
+                    const message = {
                         playerId: socket.id,
                         chunk: data.chunk,
                         metadata: data.metadata
-                    })
+                    }
+                    viewerSocket.emit("videoStream", message)
+                    bytesOut += bytesReceived // Video chunk size
                 }
             })
         }
@@ -225,6 +349,7 @@ io.on("connection", (socket) => {
 
     socket.on("disconnect", (reason) => {
         console.log(`❌ Client disconnected: ${socket.id}, reason: ${reason}`)
+        totalDisconnections++
         
         if (players[socket.id]) {
             const playerName = players[socket.id].name
