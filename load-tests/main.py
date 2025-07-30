@@ -161,6 +161,12 @@ class LoadTestOrchestrator:
             if total_successful == 0:
                 raise Exception("No clients were created successfully")
             
+            # Wait for stabilization after all clients are created
+            if successful_viewers > 0:
+                stabilization_delay = scenario.video_client_creation_delay / 1000
+                logger.info(f"⏳ Waiting {stabilization_delay}s for WebRTC connections to stabilize...")
+                await asyncio.sleep(stabilization_delay)
+            
             # Start server metrics collection if server_manager is available
             if server_manager:
                 logger.info("📊 Starting server metrics collection...")
