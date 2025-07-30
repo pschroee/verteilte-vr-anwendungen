@@ -210,9 +210,54 @@ export default function P2PClientPage() {
                             console.log("🚫 Peer identified as P2P client, removing video tracks")
                             removeVideoTracksFromClient(peerId)
                         } else if (msg.clientType === "p2p-viewer") {
-                            // This peer is a viewer, keep video tracks (they should already be added)
-                            console.log(`👀 Identified ${peerId} as p2p-viewer, keeping video tracks`)
+                            // This peer is a viewer, ensure they have video tracks
+                            console.log(`👀 Identified ${peerId} as p2p-viewer`)
                             viewerPeersRef.current.add(peerId)
+                            
+                            // Actively add video tracks if canvas is ready
+                            if (canvasStreamRef.current) {
+                                const pc = peersRef.current[peerId]
+                                if (pc) {
+                                    // Check if we already have video senders for this peer
+                                    const senders = pc.getSenders()
+                                    const hasVideoSender = senders.some(sender => 
+                                        sender.track && sender.track.kind === 'video'
+                                    )
+                                    
+                                    if (!hasVideoSender) {
+                                        console.log(`📹 Adding video tracks to viewer ${peerId} after identification`)
+                                        canvasStreamRef.current.getTracks().forEach((track) => {
+                                            pc.addTrack(track, canvasStreamRef.current!)
+                                        })
+                                        
+                                        // Trigger renegotiation if the connection is already established
+                                        if (pc.connectionState === 'connected' && pc.signalingState === 'stable') {
+                                            console.log(`🔄 Triggering renegotiation for viewer ${peerId}`)
+                                            pc.createOffer({ iceRestart: false })
+                                                .then(offer => pc.setLocalDescription(offer))
+                                                .then(() => {
+                                                    if (pc.localDescription && socketRef.current) {
+                                                        const payload = {
+                                                            from: socketRef.current.id,
+                                                            to: peerId,
+                                                            signal: { sdp: pc.localDescription }
+                                                        }
+                                                        socketRef.current.emit("signal", payload)
+                                                        console.log(`📤 Sent renegotiation offer to viewer ${peerId}`)
+                                                    }
+                                                })
+                                                .catch(err => console.error('Error during viewer renegotiation:', err))
+                                        }
+                                    } else {
+                                        console.log(`✅ Viewer ${peerId} already has video tracks`)
+                                    }
+                                } else {
+                                    console.log(`⚠️ No peer connection found for viewer ${peerId}`)
+                                }
+                            } else {
+                                console.log(`⚠️ Canvas stream not ready yet for viewer ${peerId}`)
+                                pendingViewersRef.current.add(peerId)
+                            }
                         }
                         break
                     case "fullState":
@@ -386,12 +431,9 @@ export default function P2PClientPage() {
                 }
             }
 
-            // Add video tracks initially if we have canvas stream available, they'll be removed if peer is a client
+            // Don't add video tracks initially - wait for peer identification
             if (canvasStreamRef.current) {
-                console.log(`📹 Adding video tracks to new peer connection ${remoteId} (will remove if peer is client)`)
-                canvasStreamRef.current.getTracks().forEach((track) => {
-                    pc.addTrack(track, canvasStreamRef.current!)
-                })
+                console.log(`🔗 Created peer connection with ${remoteId}, canvas ready but waiting for peer identification`)
             } else {
                 console.log(`🔗 Created peer connection with ${remoteId}, no canvas stream available yet`)
             }
@@ -773,7 +815,46 @@ export default function P2PClientPage() {
                     }
                 }
                 
+                // Process pending viewers first
+                if (pendingViewersRef.current.size > 0) {
+                    console.log(`🎥 Processing ${pendingViewersRef.current.size} pending viewers`)
+                    pendingViewersRef.current.forEach(viewerId => {
+                        const pc = peersRef.current[viewerId]
+                        if (pc) {
+                            console.log(`📹 Adding video tracks to pending viewer ${viewerId}`)
+                            stream.getTracks().forEach((track) => {
+                                pc.addTrack(track, stream)
+                            })
+                            
+                            if (pc.connectionState === 'connected') {
+                                console.log(`🔄 Triggering renegotiation for pending viewer ${viewerId}`)
+                                pc.createOffer()
+                                    .then(offer => pc.setLocalDescription(offer))
+                                    .then(() => {
+                                        if (pc.localDescription && socketRef.current) {
+                                            const payload = {
+                                                from: socketRef.current.id,
+                                                to: viewerId,
+                                                signal: { sdp: pc.localDescription }
+                                            }
+                                            socketRef.current.emit("signal", payload)
+                                        }
+                                    })
+                                    .catch(err => console.error(`Renegotiation error for pending viewer ${viewerId}:`, err))
+                            }
+                        }
+                    })
+                    pendingViewersRef.current.clear()
+                }
+                
+                // Add tracks to connections that haven't been identified yet
                 Object.entries(peersRef.current).forEach(([peerId, pc]) => {
+                    // Skip if already identified as a client (not a viewer)
+                    if (clientPeersRef.current.has(peerId)) {
+                        console.log(`⏭️ Skipping ${peerId} - already identified as client`)
+                        return
+                    }
+                    
                     // Check if this connection already has video tracks
                     const senders = pc.getSenders()
                     const hasVideoSender = senders.some(sender => 
@@ -781,7 +862,17 @@ export default function P2PClientPage() {
                     )
                     
                     if (!hasVideoSender) {
-                        console.log(`📹 Adding video tracks to existing connection ${peerId}`)
+                        // Only add tracks to identified viewers
+                        const isViewer = viewerPeersRef.current.has(peerId)
+                        
+                        if (isViewer) {
+                            console.log(`📹 Adding video tracks to identified viewer ${peerId}`)
+                        } else {
+                            // Don't add tracks to unidentified connections anymore
+                            console.log(`⏭️ Skipping unidentified connection ${peerId} - waiting for clientHello`)
+                            return
+                        }
+                        
                         stream.getTracks().forEach((track) => {
                             pc.addTrack(track, stream)
                         })

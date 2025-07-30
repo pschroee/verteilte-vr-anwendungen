@@ -82,7 +82,7 @@ export default function P2PVideoPage() {
 
                 // Create data channel for receiving player data
                 if (isInitiator) {
-                    const dataChannel = pc.createDataChannel("players", { ordered: true })
+                    const dataChannel = pc.createDataChannel("game", { ordered: true })
                     dataChannelsRef.current[remoteId] = dataChannel
 
                     dataChannel.onopen = () => {
@@ -408,13 +408,19 @@ export default function P2PVideoPage() {
                 try {
                     if (signal.sdp) {
                         const desc = new RTCSessionDescription(signal.sdp)
+                        console.log(`📨 Received ${desc.type} from ${remoteId}`)
 
                         if (desc.type === "offer") {
                             console.log(`📥 Received offer from ${remoteId}, current state: ${pc.signalingState}`)
                             
                             // Handle offer more gracefully
-                            if (pc.signalingState === "stable" && !pc.remoteDescription) {
-                                // Normal case - we're ready to receive an offer
+                            if (pc.signalingState === "stable") {
+                                // Check if this is a renegotiation offer (we already have a remote description)
+                                const isRenegotiation = pc.remoteDescription !== null
+                                if (isRenegotiation) {
+                                    console.log(`🔄 Handling renegotiation offer from ${remoteId}`)
+                                }
+                                
                                 await pc.setRemoteDescription(desc)
                                 const answer = await pc.createAnswer()
                                 await pc.setLocalDescription(answer)
@@ -425,7 +431,7 @@ export default function P2PVideoPage() {
                                     signal: { sdp: pc.localDescription },
                                 }
                                 sock.emit("signal", payload2)
-                                console.log(`📤 Sent answer to ${remoteId}`)
+                                console.log(`📤 Sent ${isRenegotiation ? 'renegotiation ' : ''}answer to ${remoteId}`)
                                 
                                 // Process any queued ICE candidates
                                 await processQueuedIceCandidates(remoteId)
