@@ -22,122 +22,66 @@ export default function ClientServerVideoPage() {
     const [availablePlayers, setAvailablePlayers] = useState<PlayerInfo[]>([])
     const [videoStreams, setVideoStreams] = useState<Record<string, MediaStream>>({})
     
-    // Refs for server connection and player WebRTC connections
+    // Refs for server connection and single WebRTC connection to server
     const socketRef = useRef<any>(null)
-    const playerConnectionsRef = useRef<Record<string, RTCPeerConnection>>({})
-    const iceCandidateQueuesRef = useRef<Record<string, RTCIceCandidateInit[]>>({})
-    
-    // Track which players we've requested streams from
-    const requestedStreamsRef = useRef<Set<string>>(new Set())
+    const serverPeerConnectionRef = useRef<RTCPeerConnection | null>(null)
 
-    // Helper function to process queued ICE candidates
-    const processQueuedIceCandidates = async (playerId: string) => {
-        const pc = playerConnectionsRef.current[playerId]
-        const queue = iceCandidateQueuesRef.current[playerId]
-        
-        if (!pc || !queue || queue.length === 0) return
-        
-        console.log(`🧊 Processing ${queue.length} queued ICE candidates for player ${playerId}`)
-        
-        for (const candidate of queue) {
-            try {
-                await pc.addIceCandidate(new RTCIceCandidate(candidate))
-                console.log(`✅ Added queued ICE candidate for player ${playerId}`)
-            } catch (err) {
-                console.error("Error adding queued ICE candidate:", err)
-            }
-        }
-        
-        // Clear the queue
-        iceCandidateQueuesRef.current[playerId] = []
-    }
-
-    // Create WebRTC connection for receiving stream from a player
-    const createPlayerConnection = (playerId: string) => {
-        console.log(`🔗 Creating WebRTC connection for player: ${playerId}`)
+    // Create WebRTC connection to server
+    const createServerConnection = () => {
+        console.log("🔗 Creating WebRTC connection to server")
         
         const iceConfig = {
             iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
         }
         
         const pc = new RTCPeerConnection(iceConfig)
-        playerConnectionsRef.current[playerId] = pc
+        serverPeerConnectionRef.current = pc
         
-        // Initialize ICE candidate queue
-        if (!iceCandidateQueuesRef.current[playerId]) {
-            iceCandidateQueuesRef.current[playerId] = []
-        }
-
-        // Handle incoming video streams
+        // Handle incoming video streams from server
         pc.ontrack = (event) => {
-            console.log('📺 Received video track from player:', playerId)
+            console.log('📺 Received video track from server')
             const [stream] = event.streams
             if (stream) {
                 const videoTracks = stream.getVideoTracks()
-                console.log(`📹 Stream details: ${videoTracks.length} video tracks from player ${playerId}`)
+                console.log(`📹 Stream details: ${videoTracks.length} video tracks from server`)
                 
+                // For now, just add all streams - server will manage which player they come from
                 setVideoStreams(prev => ({
                     ...prev,
-                    [playerId]: stream
+                    server: stream  // Use 'server' as key since all streams come from server
                 }))
-                console.log('✅ Video stream added for player:', playerId)
+                console.log('✅ Video stream added from server')
             }
         }
-
+        
         // Handle ICE candidates
         pc.onicecandidate = (event) => {
             if (event.candidate && socketRef.current) {
-                console.log(`🧊 Sending ICE candidate to player ${playerId}`)
-                socketRef.current.emit("signal", {
-                    to: playerId,
-                    signal: { candidate: event.candidate },
-                    type: 'ice'
+                console.log("🧊 Sending ICE candidate to server")
+                socketRef.current.emit("ice-candidate", {
+                    candidate: event.candidate
                 })
             }
         }
-
+        
         // Handle connection state changes
         pc.onconnectionstatechange = () => {
-            console.log(`🔌 Connection state with player ${playerId}: ${pc.connectionState}`)
+            console.log(`🔌 WebRTC connection state with server: ${pc.connectionState}`)
             
-            if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
-                console.log(`💥 Connection ${pc.connectionState} with player ${playerId}, cleaning up...`)
-                
-                // Remove video stream
-                setVideoStreams(prev => {
-                    const newStreams = { ...prev }
-                    if (newStreams[playerId]) {
-                        console.log(`🧹 Removing video stream for disconnected player: ${playerId}`)
-                        delete newStreams[playerId]
-                    }
-                    return newStreams
-                })
-                
-                // Clean up connection resources
-                delete playerConnectionsRef.current[playerId]
-                delete iceCandidateQueuesRef.current[playerId]
-                requestedStreamsRef.current.delete(playerId)
+            if (pc.connectionState === 'connected') {
+                console.log("✅ WebRTC connection established with server")
+                setConnectionStatus("Connected to server (WebRTC)")
+            } else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+                console.log("💥 WebRTC connection failed/disconnected from server")
+                setConnectionStatus("WebRTC connection failed")
             }
         }
-
+        
         return pc
     }
 
-    // Request stream from a player
-    const requestStreamFromPlayer = (playerId: string) => {
-        console.log(`📺 Requesting stream from player: ${playerId}`)
-        
-        if (requestedStreamsRef.current.has(playerId)) {
-            console.log(`⚠️ Already requested stream from player ${playerId}`)
-            return
-        }
-        
-        requestedStreamsRef.current.add(playerId)
-        
-        if (socketRef.current) {
-            socketRef.current.emit("requestStream", { playerId })
-        }
-    }
+    // In the new architecture, we don't need to request individual streams
+    // The server automatically sends all available streams to viewers
 
     // Request streams from all available players with video
     const requestAllAvailableStreams = () => {
@@ -170,6 +114,9 @@ export default function ClientServerVideoPage() {
         sock.on("viewerRegistered", (data: { viewerId: string }) => {
             console.log("✅ Viewer registration confirmed:", data)
             setConnectionStatus("Registered as viewer")
+            
+            // Create WebRTC connection to server to receive video streams
+            createServerConnection()
         })
 
         // Handle players list updates
@@ -188,14 +135,7 @@ export default function ClientServerVideoPage() {
             })
             setPlayers(playersState)
             
-            // Request streams from new players with video
-            setTimeout(() => {
-                playerList.forEach(player => {
-                    if (player.hasVideoStream && !requestedStreamsRef.current.has(player.id)) {
-                        requestStreamFromPlayer(player.id)
-                    }
-                })
-            }, 500) // Small delay to ensure everything is set up
+            // In the new architecture, streams are automatically relayed by the server
         })
 
         // Handle player state updates
@@ -243,79 +183,50 @@ export default function ClientServerVideoPage() {
             // Remove from available players
             setAvailablePlayers(prev => prev.filter(p => p.id !== data.playerId))
             
-            // Clean up video stream and connection
-            setVideoStreams(prev => {
-                const newStreams = { ...prev }
-                if (newStreams[data.playerId]) {
-                    delete newStreams[data.playerId]
-                }
-                return newStreams
-            })
-            
-            if (playerConnectionsRef.current[data.playerId]) {
-                playerConnectionsRef.current[data.playerId].close()
-                delete playerConnectionsRef.current[data.playerId]
-            }
-            delete iceCandidateQueuesRef.current[data.playerId]
-            requestedStreamsRef.current.delete(data.playerId)
+            // In the new architecture, streams are managed by the server
         })
 
-        // Handle WebRTC signaling
-        sock.on("signal", async (data: SignalPayload) => {
-            const { from: playerId, signal, type } = data
-            console.log(`📨 Received ${type || 'signal'} from player ${playerId}`)
+        // Handle WebRTC offer from server
+        sock.on("webrtc-offer", async (data: { playerId: string; offer: any }) => {
+            console.log(`📥 Received WebRTC offer from server for player ${data.playerId}`)
             
-            try {
-                if (signal.sdp) {
-                    const desc = new RTCSessionDescription(signal.sdp)
-                    
-                    if (desc.type === "offer") {
-                        console.log(`📥 Received offer from player ${playerId}`)
-                        
-                        // Create connection if it doesn't exist
-                        let pc = playerConnectionsRef.current[playerId]
-                        if (!pc) {
-                            pc = createPlayerConnection(playerId)
-                        }
-                        
-                        // Handle the offer
-                        await pc.setRemoteDescription(desc)
-                        
-                        // Create answer
-                        const answer = await pc.createAnswer()
-                        await pc.setLocalDescription(answer)
-                        
-                        // Send answer back to server for relay to player
-                        sock.emit("signal", {
-                            to: playerId,
-                            signal: { sdp: answer },
-                            type: 'answer'
-                        })
-                        
-                        console.log(`📤 Sent answer to player ${playerId}`)
-                        
-                        // Process any queued ICE candidates
-                        await processQueuedIceCandidates(playerId)
-                    }
-                }
+            const pc = serverPeerConnectionRef.current
+            if (!pc) {
+                console.warn("⚠️ No server peer connection found")
+                return
+            }
 
-                if (signal.candidate) {
-                    const pc = playerConnectionsRef.current[playerId]
-                    if (pc) {
-                        if (pc.remoteDescription) {
-                            await pc.addIceCandidate(new RTCIceCandidate(signal.candidate))
-                            console.log(`🧊 Added ICE candidate from player ${playerId}`)
-                        } else {
-                            console.log(`📦 Queuing ICE candidate from player ${playerId}`)
-                            if (!iceCandidateQueuesRef.current[playerId]) {
-                                iceCandidateQueuesRef.current[playerId] = []
-                            }
-                            iceCandidateQueuesRef.current[playerId].push(signal.candidate)
-                        }
-                    }
-                }
+            try {
+                await pc.setRemoteDescription(new RTCSessionDescription(data.offer))
+                
+                // Create answer
+                const answer = await pc.createAnswer()
+                await pc.setLocalDescription(answer)
+                
+                // Send answer back to server
+                sock.emit("webrtc-answer", { answer })
+                
+                console.log("📤 Sent WebRTC answer to server")
             } catch (error) {
-                console.error(`❌ Error handling signal from player ${playerId}:`, error)
+                console.error("❌ Error handling WebRTC offer from server:", error)
+            }
+        })
+
+        // Handle ICE candidates from server
+        sock.on("ice-candidate", async (data: { candidate: any }) => {
+            console.log("🧊 Received ICE candidate from server")
+            
+            const pc = serverPeerConnectionRef.current
+            if (!pc) {
+                console.warn("⚠️ No server peer connection found for ICE candidate")
+                return
+            }
+
+            try {
+                await pc.addIceCandidate(new RTCIceCandidate(data.candidate))
+                console.log("✅ Added ICE candidate from server")
+            } catch (error) {
+                console.error("❌ Error adding ICE candidate from server:", error)
             }
         })
 
@@ -329,11 +240,11 @@ export default function ClientServerVideoPage() {
         return () => {
             console.log("🧹 Cleaning up ClientServer video viewer...")
             
-            // Close all player connections
-            Object.values(playerConnectionsRef.current).forEach(pc => pc.close())
-            playerConnectionsRef.current = {}
-            iceCandidateQueuesRef.current = {}
-            requestedStreamsRef.current.clear()
+            // Close server connection
+            if (serverPeerConnectionRef.current) {
+                serverPeerConnectionRef.current.close()
+                serverPeerConnectionRef.current = null
+            }
             
             setConnectionStatus("Disconnected")
             setPlayers({})
@@ -428,11 +339,10 @@ export default function ClientServerVideoPage() {
                     </p>
                 ) : (
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '15px' }}>
-                        {Object.entries(videoStreams).map(([playerId, stream]) => {
-                            const player = availablePlayers.find(p => p.id === playerId)
+                        {Object.entries(videoStreams).map(([streamKey, stream]) => {
                             return (
                                 <div 
-                                    key={playerId}
+                                    key={streamKey}
                                     style={{
                                         padding: '15px',
                                         backgroundColor: '#fff',
@@ -442,7 +352,7 @@ export default function ClientServerVideoPage() {
                                     }}
                                 >
                                     <h4 style={{ margin: '0 0 10px 0', color: '#333' }}>
-                                        {player?.name || `Player ${playerId.substring(0, 8)}`}
+                                        Video Stream from Server
                                     </h4>
                                     <video
                                         autoPlay
@@ -465,7 +375,7 @@ export default function ClientServerVideoPage() {
                                         }}
                                     />
                                     <p style={{ margin: '5px 0 0 0', fontSize: '0.8em', color: '#666' }}>
-                                        Player ID: {playerId.substring(0, 12)}...
+                                        Server relayed stream (shows all active players)
                                     </p>
                                 </div>
                             )
