@@ -296,6 +296,32 @@ class LoadTestOrchestrator:
         # Generate summary report
         self._generate_summary_report(comparison_results, results_dir / f'summary_{timestamp}.md')
     
+    def save_single_result(self, result: TestResult):
+        """Save a single test result to files"""
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        results_dir = Path(__file__).parent / 'results'
+        results_dir.mkdir(exist_ok=True)
+        
+        # Save single result as JSON
+        single_data = {
+            'scenario': result.scenario_name,
+            'architecture': result.architecture.value,
+            'start_time': result.start_time.isoformat(),
+            'end_time': result.end_time.isoformat() if result.end_time else None,
+            'duration_seconds': result.duration_seconds,
+            'success': result.success,
+            'error_message': result.error_message,
+            'client_metrics': [m.to_dict() for m in result.metrics],
+            'server_metrics': result.server_metrics,
+            'summary_stats': result.summary_stats
+        }
+        
+        single_file = results_dir / f'single_test_{result.architecture.value}_{timestamp}.json'
+        with open(single_file, 'w') as f:
+            json.dump(single_data, f, indent=2, default=str)
+        
+        logger.info(f"💾 Single test results saved to {single_file}")
+    
     def _generate_summary_report(self, comparison_results: List[ComparisonResult], output_file: Path):
         """Generate a markdown summary report"""
         with open(output_file, 'w') as f:
@@ -384,23 +410,66 @@ class LoadTestOrchestrator:
                     print(f"   Duration: {server_data.get('duration', 0)/1000:.1f}s")
                     print(f"   Data Points: {len(metrics)}")
                     
-                    # Calculate averages for last few measurements
-                    recent_metrics = metrics[-10:] if len(metrics) >= 10 else metrics
-                    if recent_metrics:
-                        if 'connectedPeers' in recent_metrics[0]:
-                            # P2P server metrics
-                            avg_peers = sum(m.get('connectedPeers', 0) for m in recent_metrics) / len(recent_metrics)
-                            total_signals = recent_metrics[-1].get('signalMessages', 0)
-                            print(f"   Avg Connected Peers: {avg_peers:.1f}")
-                            print(f"   Total Signal Messages: {total_signals}")
-                        elif 'connectedPlayers' in recent_metrics[0]:
-                            # Client-server metrics
-                            avg_players = sum(m.get('connectedPlayers', 0) for m in recent_metrics) / len(recent_metrics)
-                            avg_viewers = sum(m.get('connectedViewers', 0) for m in recent_metrics) / len(recent_metrics)
-                            total_video_frames = recent_metrics[-1].get('videoFrames', 0)
-                            print(f"   Avg Players: {avg_players:.1f}")
-                            print(f"   Avg Viewers: {avg_viewers:.1f}")
-                            print(f"   Total Video Frames: {total_video_frames}")
+                    # Calculate bandwidth and throughput statistics
+                    if metrics:
+                        # Get first and last measurements for totals
+                        first_metric = metrics[0]
+                        last_metric = metrics[-1]
+                        
+                        # Calculate bandwidth throughput
+                        if 'bandwidth' in last_metric:
+                            bandwidth_data = last_metric['bandwidth']
+                            total_bytes_in = bandwidth_data.get('bytesIn', 0)
+                            total_bytes_out = bandwidth_data.get('bytesOut', 0)
+                            video_bytes = bandwidth_data.get('videoDataBytes', 0)
+                            
+                            duration_seconds = server_data.get('duration', 0) / 1000
+                            if duration_seconds > 0:
+                                throughput_in_mbps = (total_bytes_in * 8) / (duration_seconds * 1000000)
+                                throughput_out_mbps = (total_bytes_out * 8) / (duration_seconds * 1000000)
+                                
+                                print(f"   📈 BANDWIDTH & THROUGHPUT:")
+                                print(f"      Total Bytes In: {total_bytes_in:,} bytes")
+                                print(f"      Total Bytes Out: {total_bytes_out:,} bytes")
+                                if video_bytes > 0:
+                                    print(f"      Video Data: {video_bytes:,} bytes")
+                                print(f"      Avg Throughput In: {throughput_in_mbps:.3f} Mbps")
+                                print(f"      Avg Throughput Out: {throughput_out_mbps:.3f} Mbps")
+                        
+                        # Calculate averages for connection metrics
+                        recent_metrics = metrics[-10:] if len(metrics) >= 10 else metrics
+                        if recent_metrics:
+                            if 'connectedPeers' in recent_metrics[0]:
+                                # P2P server metrics
+                                avg_peers = sum(m.get('connectedPeers', 0) for m in recent_metrics) / len(recent_metrics)
+                                total_signals = recent_metrics[-1].get('signalMessages', 0)
+                                total_connections = recent_metrics[-1].get('totalConnections', 0)
+                                total_disconnections = recent_metrics[-1].get('totalDisconnections', 0)
+                                
+                                print(f"   📊 CONNECTION METRICS:")
+                                print(f"      Avg Connected Peers: {avg_peers:.1f}")
+                                print(f"      Total Signal Messages: {total_signals}")
+                                print(f"      Total Connections: {total_connections}")
+                                print(f"      Total Disconnections: {total_disconnections}")
+                                
+                            elif 'connectedPlayers' in recent_metrics[0]:
+                                # Client-server metrics
+                                avg_players = sum(m.get('connectedPlayers', 0) for m in recent_metrics) / len(recent_metrics)
+                                avg_viewers = sum(m.get('connectedViewers', 0) for m in recent_metrics) / len(recent_metrics)
+                                total_video_frames = recent_metrics[-1].get('videoFrames', 0)
+                                total_webrtc = recent_metrics[-1].get('webrtcConnections', 0)
+                                avg_active_streams = sum(m.get('activeStreams', 0) for m in recent_metrics) / len(recent_metrics)
+                                total_connections = recent_metrics[-1].get('totalConnections', 0)
+                                total_disconnections = recent_metrics[-1].get('totalDisconnections', 0)
+                                
+                                print(f"   📊 CONNECTION METRICS:")
+                                print(f"      Avg Players: {avg_players:.1f}")
+                                print(f"      Avg Viewers: {avg_viewers:.1f}")
+                                print(f"      Avg Active Streams: {avg_active_streams:.1f}")
+                                print(f"      Total Video Frames: {total_video_frames}")
+                                print(f"      Total WebRTC Connections: {total_webrtc}")
+                                print(f"      Total Connections: {total_connections}")
+                                print(f"      Total Disconnections: {total_disconnections}")
         
         print("="*80)
         print("✨ Single test completed!")
@@ -463,14 +532,8 @@ async def main():
                     
                     # Save to file if requested
                     if args.save:
-                        # Create a mock comparison result for saving
-                        from src.models import ComparisonResult
-                        dummy_result = ComparisonResult(
-                            scenario_name=result.scenario_name,
-                            p2p_result=result if architecture == Architecture.P2P else None,
-                            clientserver_result=result if architecture == Architecture.CLIENT_SERVER else None
-                        )
-                        orchestrator.save_results([dummy_result])
+                        # Save single test result directly
+                        orchestrator.save_single_result(result)
                         logger.info(f"💾 Results saved to files")
                         
                     logger.info(f"✅ Single test completed successfully with {len(result.metrics)} metrics")
