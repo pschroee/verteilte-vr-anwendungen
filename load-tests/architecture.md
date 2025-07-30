@@ -247,6 +247,37 @@ def calculate_comparison(self):
 - Real-time anomaly detection
 - Dynamic test parameter adjustment
 
+## Test Scenarios and Research Design
+
+### Optimized Test Suite (8 Scenarios)
+
+The framework includes research-optimized scenarios designed for comprehensive architecture comparison:
+
+| Scenario | Players | Viewers | Duration | Research Purpose |
+|----------|---------|---------|----------|------------------|
+| `minimal_test` | 1 | 1 | 30s | Quick validation and smoke testing |
+| `basic_comparison` | 2 | 1 | 60s | P2P vs Client-Server baseline comparison |
+| `small_group` | 2 | 2 | 90s | Equal participants scenario |
+| `medium_group` | 3 | 2 | 120s | Player-heavy workload analysis |
+| `viewer_heavy` | 2 | 3 | 120s | Broadcasting efficiency testing |
+| `balanced_load` | 3 | 3 | 150s | Symmetric load distribution |
+| `player_heavy` | 4 | 2 | 150s | High content creation load |
+| `max_capacity` | 5 | 3 | 180s | Maximum system capacity testing |
+
+### Research Questions Addressed
+
+1. **Architecture Transition Point**: At what client count does Client-Server become more efficient than P2P?
+2. **Broadcasting Efficiency**: How do architectures compare for viewer-heavy scenarios?
+3. **Resource Utilization**: Which architecture uses system resources more efficiently?
+4. **Scaling Characteristics**: How does performance degrade as load increases?
+
+### Statistical Validity
+
+- **Progressive Scaling**: Scenarios increase in complexity to identify performance cliffs
+- **Balanced Comparisons**: Both player-heavy and viewer-heavy scenarios included
+- **Sufficient Duration**: Test lengths optimized for statistical significance vs. system capacity
+- **Stabilization Periods**: Built-in delays ensure WebRTC connections are fully established
+
 ## Research Applications
 
 This architecture enables several types of academic research:

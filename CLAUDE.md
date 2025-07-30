@@ -102,12 +102,14 @@ python main.py single --scenario baseline_2_clients --architecture clientserver
 ```
 
 ### Test Scenarios
-- `baseline_2_clients` - Basic comparison (1 player, 1 viewer, 15s)
-- `small_scale_5_clients` - Small groups (3 players, 2 viewers, 120s)
-- `medium_scale_10_clients` - Medium scale (7 players, 3 viewers, 180s)
-- `large_scale_15_clients` - Large groups (10 players, 5 viewers, 300s)
-- `stress_test_20_clients` - High load (13 players, 7 viewers, 300s)
-- `extreme_scale_30_clients` - Maximum capacity (20 players, 10 viewers, 300s)
+- `minimal_test` - Quick validation (1 player, 1 viewer, 30s)
+- `basic_comparison` - P2P vs Client-Server baseline (2 players, 1 viewer, 60s)
+- `small_group` - Equal players/viewers (2 players, 2 viewers, 90s)
+- `medium_group` - More players than viewers (3 players, 2 viewers, 120s)
+- `viewer_heavy` - Broadcasting scenario (2 players, 3 viewers, 120s)
+- `balanced_load` - Equal load (3 players, 3 viewers, 150s)
+- `player_heavy` - Many content creators (4 players, 2 viewers, 150s)
+- `max_capacity` - Maximum capacity test (5 players, 3 viewers, 180s)
 
 ### Generated Reports
 - **JSON**: Raw metrics data for statistical software
@@ -157,9 +159,9 @@ npm run dev      # P2P signaling (port 3001)
 cd load-tests
 python3 setup.py                    # Setup environment
 source venv/bin/activate            # Activate venv
-python main.py comparison           # Full academic comparison
-python main.py single --scenario baseline_2_clients --architecture p2p
-python main.py single --scenario baseline_2_clients --architecture clientserver
+python main.py comparison           # Full academic comparison (all 8 scenarios)
+python main.py single --scenario basic_comparison --architecture p2p  # Single test
+python main.py single --scenario viewer_heavy --architecture clientserver  # Test broadcasting
 ```
 
 ## Known Issues & Solutions

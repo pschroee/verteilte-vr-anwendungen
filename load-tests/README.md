@@ -42,15 +42,15 @@ python main.py comparison
 #### Single Architecture Test
 ```bash
 # Test P2P architecture only
-python main.py single --scenario baseline_2_clients --architecture p2p
+python main.py single --scenario basic_comparison --architecture p2p
 
 # Test Client-Server architecture only  
-python main.py single --scenario medium_scale_10_clients --architecture clientserver
+python main.py single --scenario viewer_heavy --architecture clientserver
 ```
 
 #### Specific Scenario
 ```bash
-python main.py comparison --scenario large_scale_15_clients
+python main.py comparison --scenario balanced_load
 ```
 
 #### Debug Mode
@@ -60,16 +60,18 @@ python main.py comparison --debug
 
 ## 📊 Test Scenarios
 
-The framework includes 6 comprehensive test scenarios:
+The framework includes 8 research-optimized test scenarios:
 
-| Scenario | Clients | Duration | Purpose |
-|----------|---------|----------|---------|
-| `baseline_2_clients` | 2 | 60s | Basic functionality |
-| `small_scale_5_clients` | 5 | 120s | Small group testing |
-| `medium_scale_10_clients` | 10 | 180s | Medium scalability |
-| `large_scale_15_clients` | 15 | 300s | Large group stress |
-| `stress_test_20_clients` | 20 | 300s | High load testing |
-| `extreme_scale_30_clients` | 30 | 300s | Maximum capacity |
+| Scenario | Players | Viewers | Duration | Purpose |
+|----------|---------|---------|----------|---------|
+| `minimal_test` | 1 | 1 | 30s | Quick validation |
+| `basic_comparison` | 2 | 1 | 60s | P2P vs Client-Server baseline |
+| `small_group` | 2 | 2 | 90s | Equal players/viewers |
+| `medium_group` | 3 | 2 | 120s | More players than viewers |
+| `viewer_heavy` | 2 | 3 | 120s | Broadcasting scenario |
+| `balanced_load` | 3 | 3 | 150s | Equal load distribution |
+| `player_heavy` | 4 | 2 | 150s | Many content creators |
+| `max_capacity` | 5 | 3 | 180s | Maximum capacity test |
 
 ## 🏗️ Architecture
 
@@ -207,12 +209,12 @@ Create custom test configurations by editing `config/scenarios.json`:
 {
   "name": "custom_test",
   "description": "Custom VR streaming test",
-  "clientCount": 8,              // Number of VR players
-  "videoClientCount": 3,         // Number of video viewers
-  "duration": 180000,            // Test duration in milliseconds
-  "clientCreationDelay": 2000,   // Delay between player connections
-  "videoClientCreationDelay": 3000, // Delay between viewer connections
-  "metrics": ["latency", "bandwidth", "frameRate", "stability", "resources"]
+  "clientCount": 3,              // Number of VR players
+  "videoClientCount": 2,         // Number of video viewers  
+  "duration": 120000,            // Test duration in milliseconds
+  "clientCreationDelay": 3000,   // Delay between player connections
+  "videoClientCreationDelay": 4000, // Delay between viewer connections
+  "metrics": ["bandwidth", "memory", "connections"]
 }
 ```
 
@@ -332,12 +334,12 @@ Here's what you can expect to see during test execution:
 🔧 Starting P2P Signaling Server...
 ✅ P2P Signaling Server is running
 
-🎯 Running scenario: medium_scale_10_clients
-📝 Description: Medium group scalability test
-📊 Test config: 7 players, 3 video viewers, 10 total clients, 180.0s duration
+🎯 Running scenario: balanced_load
+📝 Description: Equal load distribution
+📊 Test config: 3 players, 3 video viewers, 6 total clients, 150.0s duration
 
-🧪 Running medium_scale_10_clients for p2p
-👥 Creating 7 players and 3 video viewers
+🧪 Running balanced_load for p2p
+👥 Creating 3 players and 3 video viewers
 ⏳ Creating players with staggered delays...
 🔧 Creating client player-1 for p2p (player)
 🌐 Launching separate browser for player-1...
@@ -360,11 +362,11 @@ Here's what you can expect to see during test execution:
 📊 Collected 180 server metrics from p2p-server
 ✅ Test completed: 1847 metrics collected
 
-📊 medium_scale_10_clients Results:
-   P2P: 32.4ms latency, 1.8 Mbps bandwidth
-   C-S: 28.1ms latency, 1.6 Mbps bandwidth
-   Winner: Client-Server (13.3% improvement)
-   Statistical significance: p=0.021 (significant)
+📊 balanced_load Results:
+   P2P: 2.1 Mbps bandwidth, 45.2 MB memory
+   C-S: 1.8 Mbps bandwidth, 38.7 MB memory  
+   Winner: P2P (16.7% higher bandwidth)
+   Statistical significance: p=0.032 (significant)
 
 🖥️ SERVER METRICS
 P2P-SERVER:
