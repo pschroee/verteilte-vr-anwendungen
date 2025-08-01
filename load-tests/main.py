@@ -298,9 +298,6 @@ class LoadTestOrchestrator:
             json.dump(raw_data, f, indent=2, default=str)
         
         logger.info(f"💾 Results saved to {raw_file}")
-        
-        # Generate summary report
-        self._generate_summary_report(comparison_results, results_dir / f'summary_{timestamp}.md')
     
     def save_single_result(self, result: TestResult):
         """Save a single test result to files"""
@@ -328,31 +325,6 @@ class LoadTestOrchestrator:
         
         logger.info(f"💾 Single test results saved to {single_file}")
     
-    def _generate_summary_report(self, comparison_results: List[ComparisonResult], output_file: Path):
-        """Generate a markdown summary report"""
-        with open(output_file, 'w') as f:
-            f.write("# VR Streaming Architecture Comparison Results\n\n")
-            f.write(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n")
-            
-            for comp in comparison_results:
-                f.write(f"## {comp.scenario_name}\n\n")
-                
-                # Focus on bandwidth comparison (only reliable metric)
-                bandwidth_stats = comp.comparison_stats.get('bandwidth', {})
-                f.write(f"**WebRTC Bandwidth (Reliable Metric):**\n")
-                f.write(f"- P2P: {bandwidth_stats.get('p2p_mean', 0):.2f} Mbps\n")
-                f.write(f"- Client-Server: {bandwidth_stats.get('clientserver_mean', 0):.2f} Mbps\n")
-                f.write(f"- Winner: {bandwidth_stats.get('winner', 'N/A')}\n")
-                f.write(f"- Improvement: {bandwidth_stats.get('improvement_percent', 0):.1f}%\n\n")
-                
-                # Performance comparison details
-                f.write(f"**Performance Analysis:**\n")
-                f.write(f"- Clear winner based on bandwidth usage\n")
-                f.write(f"- Percentage improvement shows relative efficiency\n\n")
-                
-                f.write(f"**Note:** Latency, Frame Rate, and CPU metrics excluded due to unreliability in browser environment.\n\n")
-        
-        logger.info(f"📄 Summary report saved to {output_file}")
     
     def print_single_test_results(self, result: TestResult):
         """Print detailed results for a single test to console"""

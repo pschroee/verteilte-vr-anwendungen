@@ -372,7 +372,7 @@ P2P-SERVER:
    Gesamt Signal-Nachrichten: 187
 
 Ergebnisse gespeichert in results/raw_results_20250130_143052.json
-Zusammenfassungsbericht gespeichert in results/summary_20250130_143052.md
+Alle Ergebnisse werden im JSON-Format für weitere Analyse gespeichert
 ```
 
 ## Forschungsanwendungen

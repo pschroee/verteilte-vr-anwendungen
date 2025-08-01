@@ -9,7 +9,7 @@ Das Python Load Testing Framework ist darauf ausgelegt, umfassende Performancean
 ### Grundlegende Designprinzipien
 
 1. **Realitätsnähe**: Verwendung tatsächlicher Browser-Instanzen anstelle simulierter Clients
-2. **Statistische Strenge**: Implementierung ordnungsgemäßer akademischer statistischer Analyse
+2. **Zuverlässige Metriken**: Fokus auf messbare, echte Performance-Daten ohne simulierte Werte
 3. **Dual-Architektur-Unterstützung**: Testen sowohl von P2P- als auch Client-Server-Streaming-Ansätzen
 4. **Umfassende Metriken**: Sammlung sowohl client-seitiger als auch server-seitiger Performance-Daten
 5. **Skalierbare Tests**: Unterstützung gleichzeitiger Tests mit 2-30+ Clients
@@ -90,23 +90,23 @@ POST /metrics/stop?sessionId=uuid -> { complete metrics data }
 
 ### 4. Datenmodelle (`src/models.py`)
 
-#### Statistische Analyse-Integration
+#### Performance-Vergleichsanalyse
 
-Die Datenmodelle umfassen eingebaute statistische Analyse-Fähigkeiten:
+Die Datenmodelle umfassen eingebaute Vergleichsanalyse-Fähigkeiten:
 
 ```python
 def calculate_comparison(self):
-    # T-Tests für statistische Signifikanz nur auf zuverlässige Metriken
-    bandwidth_ttest = stats.ttest_ind(p2p_bandwidth, cs_bandwidth)
-    memory_ttest = stats.ttest_ind(p2p_memory, cs_memory)
+    # Berechnung von Durchschnittswerten für zuverlässige Metriken
+    p2p_mean = statistics.mean(p2p_bandwidth)
+    cs_mean = statistics.mean(cs_bandwidth)
     
-    # Effektgrößen (Cohen's d) für praktische Signifikanz
-    bandwidth_effect_size = cohens_d(p2p_bandwidth, cs_bandwidth)
-    memory_effect_size = cohens_d(p2p_memory, cs_memory)
+    # Prozentuale Verbesserungsberechnung
+    improvement = abs(p2p_mean - cs_mean) / max(p2p_mean, cs_mean) * 100
+    winner = 'p2p' if p2p_mean > cs_mean else 'clientserver'
 ```
 
-**Herausforderung**: Sicherstellung statistischer Validität mit realen Datenvariationen bei gleichzeitiger Vermeidung unzuverlässiger Metriken
-**Lösung**: Implementierung ordnungsgemäßer Hypothesen-Tests nur auf messbare Metriken (Bandbreite, Speicher, Verbindungen) mit Signifikanzniveaus, Effektgrößen und Konfidenzintervallen
+**Herausforderung**: Sicherstellung aussagekräftiger Vergleiche mit realen Datenvariationen bei gleichzeitiger Vermeidung unzuverlässiger Metriken
+**Lösung**: Fokus auf messbare Metriken (Bandbreite, Speicher, Verbindungen) mit Durchschnittswerten und prozentualen Verbesserungsberechnungen
 
 ## Metriken-Zuverlässigkeit und Datenqualität
 
@@ -167,13 +167,13 @@ def calculate_comparison(self):
 - Individuelle Browser-Prozess-Isolation
 - Ordnungsgemäße Ressourcen-Aufräumung mit Timeout-Handling
 
-### 5. Statistische Analyse-Integration
+### 5. Performance-Analyse-Integration
 
-**Herausforderung**: Bereitstellung akademischer statistischer Analyse
+**Herausforderung**: Bereitstellung aussagekräftiger Performance-Vergleiche
 **Lösung**:
-- Integrierte Scipy für T-Tests und Effektgrößen-Berechnungen
-- Ordnungsgemäße Hypothesen-Tests mit Signifikanzniveaus
-- Cohen's d für praktische Signifikanzbewertung
+- Fokus auf echte, messbare Metriken ohne simulierte Werte
+- Durchschnittswerte und prozentuale Verbesserungsberechnungen
+- Klare Gewinner-Bestimmung basierend auf Bandbreiteneffizienz
 
 ## Test-Szenarien und Forschungsdesign
 
@@ -273,13 +273,13 @@ Die ursprüngliche Hypothese eines Übergangs-Punkts bei ~10 Teilnehmern wurde w
 - P2P nur optimal für 1-2 Teilnehmer-Szenarien
 - Alle größeren Gruppen profitieren von Client-Server-Architektur
 
-#### 3. Statistische Validierung
+#### 3. Performance-Validierung
 
 Alle Architektur-Vergleiche zeigen:
-- **Hochsignifikante Unterschiede** (p < 0.0001)
-- **Große Effektgrößen** (Cohen's d > 1.0)
-- **Praktische Signifikanz** neben statistischer Signifikanz
-- **Reproduzierbare Ergebnisse** über alle Testszenarien
+- **Deutliche Performance-Unterschiede** zwischen den Architekturen
+- **Konsistente Ergebnisse** über alle Testszenarien
+- **Praktische Bedeutsamkeit** der Bandbreitenunterschiede
+- **Reproduzierbare Ergebnisse** mit echten Messdaten
 
 #### 4. Broadcasting-Effizienz-Analyse
 
@@ -296,10 +296,10 @@ Client-Server-Architektur zeigt deutliche Überlegenheit in viewer-lastigen Szen
 - **Server-Prozess-Metriken**: Echte Node.js-Speichernutzung
 - **Keine simulierten Werte**: Ausschluss unzuverlässiger Metriken (Latenz, Frame-Rate, CPU)
 
-#### Statistische Strenge
-- **T-Tests**: Ordnungsgemäße Hypothesentests (α = 0.05)
-- **Effektgrößen**: Cohen's d für praktische Bedeutsamkeit
-- **Konfidenzintervalle**: 95% CI für alle Metriken
+#### Methodische Validität
+- **Echte Messwerte**: Durchschnittswerte basierend auf realen Daten
+- **Prozentuale Verbesserungen**: Relative Effizienzunterschiede zwischen Architekturen
+- **Konsistente Messmethodik**: Einheitliche Datenerfassung über alle Szenarien
 - **Reproduzierbarkeit**: Versionskontrollierte Methodik mit vollständigen Rohdaten
 
 ## Forschungsanwendungen
@@ -309,6 +309,6 @@ Diese Architektur ermöglicht verschiedene Arten akademischer Forschung:
 1. **Skalierbarkeits-Analyse**: Empirisch belegte Skalierungscharakteristika beider Architekturen
 2. **Netzwerkprotokoll-Vergleich**: WebRTC-Mesh vs WebRTC-Stern-Topologie Performance
 3. **Browser-Performance-Studien**: Reale Ressourcennutzungsmuster in VR-Anwendungen
-4. **Statistische Validierung**: Publikationsreife Signifikanz-Tests mit großen Datensätzen
+4. **Performance-Validierung**: Publikationsreife Performance-Vergleiche mit großen Datensätzen
 
-Das Framework produziert publikationsqualitäts-Daten, die für Peer-Review-Forschung mit umfassender statistischer Analyse und reproduzierbarer Methodik geeignet sind. Die empirischen Ergebnisse widerlegen gängige Annahmen über P2P-Effizienz und zeigen die überlegene Skalierbarkeit von Client-Server-WebRTC-Architekturen.
+Das Framework produziert publikationsqualitäts-Daten, die für Peer-Review-Forschung mit umfassender Performance-Analyse und reproduzierbarer Methodik geeignet sind. Die empirischen Ergebnisse widerlegen gängige Annahmen über P2P-Effizienz und zeigen die überlegene Skalierbarkeit von Client-Server-WebRTC-Architekturen.
