@@ -303,9 +303,10 @@ Basierend auf realen WebRTC-Bandbreitenmessungen zeigen die Testergebnisse über
 - Steigerung um 11.485% zwischen minimaler und maximaler Konfiguration
 
 **Client-Server-Architektur**:
-- Konstante, niedrige Bandbreitennutzung unabhängig von Teilnehmerzahl
-- Durchschnittlich 12-23 Mbps über alle Szenarien
-- Keine signifikante Skalierungsdegradation bis zur maximalen Kapazität
+- Konstante, niedrige Client-Bandbreitennutzung unabhängig von Teilnehmerzahl
+- Client-Bandbreite: 3-30 Mbps je nach Szenario
+- Server-Bandbreite skaliert linear mit Teilnehmerzahl: 6-46 Mbps
+- Server fungiert als effizienter Video-Relay für alle Streams
 
 #### Performance-Unterschiede
 
@@ -313,10 +314,11 @@ Alle Vergleiche zeigen **deutliche Unterschiede** in der Bandbreitennutzung, was
 
 #### Skalierungsverhalten
 
-1. **Quadratisches P2P-Wachstum**: P2P-Bandbreite steigt exponentiell mit Mesh-Verbindungen
-2. **Lineare Client-Server-Stabilität**: Server-Relay zeigt konstante Performance
-3. **Architektur-Übergangs-Punkt**: Client-Server wird ab 2+ Teilnehmern bandbreiteneffizienter
-4. **Broadcasting-Überlegenheit**: Client-Server deutlich effizienter für viewer-lastige Szenarien
+1. **Exponentielles P2P-Wachstum**: P2P-Client-Bandbreite steigt exponentiell (11 Mbps → 2144 Mbps)
+2. **Lineare Client-Server-Skalierung**: Server übernimmt die Last, Clients bleiben konstant
+3. **Architektur-Übergangs-Punkt**: Client-Server wird ab 3-4 Teilnehmern deutlich effizienter
+4. **Broadcasting-Überlegenheit**: Client-Server optimal für viewer-lastige Szenarien (37 Mbps Server vs. 971 Mbps P2P-Clients)
+5. **Praktikabilitäts-Grenze**: P2P wird bei 8+ Teilnehmern unpraktikabel (>2000 Mbps pro Client)
 
 ### Typische Ausgabe
 
@@ -522,13 +524,19 @@ python json_to_csv.py results/raw_results.json --output results/thesis_data.csv
 #### Beispiel der aggregierten Ausgabe
 
 ```
-Szenario,Architektur,Rolle,Avg_Bandbreite_Mbps
+Szenario,Architektur,Rolle,Durchschnittliche Bandbreite Mbps
 minimal_test,ClientServer,Player,3.55
-minimal_test,ClientServer,Server,0.03
 minimal_test,ClientServer,Viewer,2.58
+minimal_test,ClientServer,Server,6.15
 minimal_test,P2P,Player,11.4
-minimal_test,P2P,Server,0.03
 minimal_test,P2P,Viewer,11.75
+minimal_test,P2P,Server,0.03
+max_capacity,ClientServer,Player,16.77
+max_capacity,ClientServer,Viewer,4.29
+max_capacity,ClientServer,Server,25.08
+max_capacity,P2P,Player,1098.08
+max_capacity,P2P,Viewer,2144.59
+max_capacity,P2P,Server,1.87
 ```
 
 Die Dateien sind optimiert für:
