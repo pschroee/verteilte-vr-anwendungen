@@ -257,14 +257,14 @@ Die komplette Architektur-Vergleichstestsuite wurde durchgeführt und lieferte *
 #### 1. Dramatische Skalierungsunterschiede
 
 **P2P-Architektur zeigt exponentielles Bandbreitenwachstum**:
-- Minimal (1 Player, 1 Viewer): 11.57 Mbps
-- Maximal (5 Player, 3 Viewer): 1452.84 Mbps
-- Steigerung: 11.485% zwischen minimaler und maximaler Konfiguration
+- Minimal (1 Player, 1 Viewer): 11.4-11.75 Mbps pro Client
+- Maximal (5 Player, 3 Viewer): 1098-2144 Mbps pro Client
+- Exponentielles Wachstum macht größere Gruppen unpraktikabel
 
-**Client-Server-Architektur zeigt konstante Performance**:
-- Bandbreitenbereich: 12-23 Mbps über alle Szenarien
-- Keine signifikante Skalierungsdegradation bis zur maximalen Kapazität
-- Stabile Performance unabhängig von Teilnehmerzahl
+**Client-Server-Architektur zeigt lineare Skalierung**:
+- Client-Bandbreite: 3-30 Mbps (konstant niedrig)
+- Server-Bandbreite: 6-46 Mbps (skaliert linear mit Teilnehmerzahl)
+- Server übernimmt die Relay-Last, Clients bleiben effizient
 
 #### 2. Architektur-Übergangs-Punkt früher als erwartet
 
@@ -284,8 +284,8 @@ Alle Architektur-Vergleiche zeigen:
 #### 4. Broadcasting-Effizienz-Analyse
 
 Client-Server-Architektur zeigt deutliche Überlegenheit in viewer-lastigen Szenarien:
-- `viewer_heavy` (2 Player, 3 Viewer): P2P 473.84 Mbps vs Client-Server 18.51 Mbps
-- Effizienzfaktor: 2460% bessere Bandbreitennutzung durch Server-Relay
+- `viewer_heavy` (2 Player, 3 Viewer): P2P 562+409 Mbps pro Client vs Client-Server 37 Mbps Server
+- Server-Relay-Effizienz: Ein Server mit 37 Mbps ersetzt mehrere P2P-Clients mit 971 Mbps Gesamtlast
 - Konstante Performance unabhängig von Viewer-zu-Player-Verhältnis
 
 ### Methodische Validität

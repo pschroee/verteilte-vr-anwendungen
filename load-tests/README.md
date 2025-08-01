@@ -297,9 +297,9 @@ Basierend auf realen WebRTC-Bandbreitenmessungen zeigen die Testergebnisse über
 
 **P2P-Architektur**:
 - Zeigt exponentiell steigende Bandbreitennutzung mit Teilnehmerzahl
-- `minimal_test` (1 Player, 1 Viewer): 11.57 Mbps
-- `max_capacity` (5 Player, 3 Viewer): 1452.84 Mbps
-- Steigerung um 11.485% zwischen minimaler und maximaler Konfiguration
+- `minimal_test` (1 Player, 1 Viewer): 11.4-11.75 Mbps pro Client
+- `max_capacity` (5 Player, 3 Viewer): 1098-2144 Mbps pro Client
+- Exponentielles Wachstum macht P2P bei größeren Gruppen unpraktikabel
 
 **Client-Server-Architektur**:
 - Konstante, niedrige Client-Bandbreitennutzung unabhängig von Teilnehmerzahl
@@ -316,7 +316,7 @@ Alle Vergleiche zeigen **deutliche Unterschiede** in der Bandbreitennutzung, was
 1. **Exponentielles P2P-Wachstum**: P2P-Client-Bandbreite steigt exponentiell (11 Mbps → 2144 Mbps)
 2. **Lineare Client-Server-Skalierung**: Server übernimmt die Last, Clients bleiben konstant
 3. **Architektur-Übergangs-Punkt**: Client-Server wird ab 3-4 Teilnehmern deutlich effizienter
-4. **Broadcasting-Überlegenheit**: Client-Server optimal für viewer-lastige Szenarien (37 Mbps Server vs. 971 Mbps P2P-Clients)
+4. **Broadcasting-Überlegenheit**: Client-Server optimal für viewer-lastige Szenarien (37 Mbps Server vs. 562+409 Mbps P2P-Clients)
 5. **Praktikabilitäts-Grenze**: P2P wird bei 8+ Teilnehmern unpraktikabel (>2000 Mbps pro Client)
 
 ### Typische Ausgabe
@@ -358,10 +358,10 @@ Gestoppte Metriken-Sammlung für P2P Signaling Server: 150 Datenpunkte
 Gesammelt 150 Server-Metriken von p2p-server
 Test abgeschlossen: 1247 Metriken gesammelt
 
-balanced_load Ergebnisse:
-   P2P: 2.1 Mbps Bandbreite, 45.2 MB Speicher
-   C-S: 1.8 Mbps Bandbreite, 38.7 MB Speicher  
-   Gewinner: P2P (16.7% höhere Bandbreite)
+balanced_load Test abgeschlossen:
+   P2P: 888 Mbps durchschnittliche Client-Bandbreite
+   Client-Server: 45 Mbps Server-Bandbreite, 22 Mbps Client-Bandbreite
+   Architektur-Performance-Unterschiede dokumentiert
 
 SERVER-METRIKEN
 P2P-SERVER:
