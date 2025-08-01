@@ -80,7 +80,7 @@ def extract_aggregated_metrics(json_data):
                 'Szenario': scenario_name,
                 'Architektur': 'P2P',
                 'Rolle': 'Player',
-                'Avg_Bandbreite_Mbps': round(sum(p2p_players) / len(p2p_players), 2)
+                'Durchschnittliche Bandbreite Mbps': round(sum(p2p_players) / len(p2p_players), 2)
             })
         
         if p2p_viewers:
@@ -88,7 +88,7 @@ def extract_aggregated_metrics(json_data):
                 'Szenario': scenario_name,
                 'Architektur': 'P2P',
                 'Rolle': 'Viewer',
-                'Avg_Bandbreite_Mbps': round(sum(p2p_viewers) / len(p2p_viewers), 2)
+                'Durchschnittliche Bandbreite Mbps': round(sum(p2p_viewers) / len(p2p_viewers), 2)
             })
         
         if cs_players:
@@ -96,7 +96,7 @@ def extract_aggregated_metrics(json_data):
                 'Szenario': scenario_name,
                 'Architektur': 'ClientServer',
                 'Rolle': 'Player',
-                'Avg_Bandbreite_Mbps': round(sum(cs_players) / len(cs_players), 2)
+                'Durchschnittliche Bandbreite Mbps': round(sum(cs_players) / len(cs_players), 2)
             })
         
         if cs_viewers:
@@ -104,7 +104,7 @@ def extract_aggregated_metrics(json_data):
                 'Szenario': scenario_name,
                 'Architektur': 'ClientServer',
                 'Rolle': 'Viewer',
-                'Avg_Bandbreite_Mbps': round(sum(cs_viewers) / len(cs_viewers), 2)
+                'Durchschnittliche Bandbreite Mbps': round(sum(cs_viewers) / len(cs_viewers), 2)
             })
         
         # Process P2P server metrics (bandwidth out)
@@ -123,7 +123,7 @@ def extract_aggregated_metrics(json_data):
                 'Szenario': scenario_name,
                 'Architektur': 'P2P',
                 'Rolle': 'Server',
-                'Avg_Bandbreite_Mbps': round(sum(server_bandwidths) / len(server_bandwidths), 2)
+                'Durchschnittliche Bandbreite Mbps': round(sum(server_bandwidths) / len(server_bandwidths), 2)
             })
         
         # For Client-Server architecture, calculate server bandwidth as sum of all client traffic
@@ -138,7 +138,7 @@ def extract_aggregated_metrics(json_data):
                 'Szenario': scenario_name,
                 'Architektur': 'ClientServer',
                 'Rolle': 'Server',
-                'Avg_Bandbreite_Mbps': round(avg_server_bandwidth, 2)
+                'Durchschnittliche Bandbreite Mbps': round(avg_server_bandwidth, 2)
             })
     
     return aggregated_rows
@@ -289,7 +289,7 @@ def main():
             'Szenario',
             'Architektur',
             'Rolle',
-            'Avg_Bandbreite_Mbps'
+            'Durchschnittliche Bandbreite Mbps'
         ]
         
         # Sort data by scenario order from scenarios.json, then by architecture
@@ -300,7 +300,9 @@ def main():
         
         def sort_key(x):
             scenario_idx = scenario_order.index(x['Szenario']) if x['Szenario'] in scenario_order else 999
-            return (scenario_idx, x['Architektur'], x['Rolle'])
+            role_order = {'Player': 0, 'Viewer': 1, 'Server': 2}
+            role_idx = role_order.get(x['Rolle'], 3)
+            return (scenario_idx, x['Architektur'], role_idx)
         
         aggregated_data = sorted(aggregated_data, key=sort_key)
         
