@@ -477,3 +477,61 @@ Dieses Python-Framework stellt einen bedeutenden Fortschritt in der VR-Performan
 - Forschungsbereit: Hochwertige Ergebnisse mit umfassender Dokumentation
 
 **Ideal für Forscher, Entwickler und Organisationen, die validierte VR-Streaming-Performance-Daten benötigen.**
+
+## Datenexport für wissenschaftliche Arbeiten
+
+Das Framework enthält ein spezielles Konvertierungstool zur Aufbereitung der Testergebnisse für wissenschaftliche Publikationen.
+
+### CSV-Export Tool
+
+Das `json_to_csv.py` Skript konvertiert die JSON-Rohdaten in strukturierte CSV-Dateien:
+
+#### Verwendung
+
+```bash
+# Standard: Aggregierte Metriken nach Rolle (empfohlen für wissenschaftliche Arbeiten)
+python json_to_csv.py results/raw_results.json
+
+# Summary-Export (Architektur-Vergleiche pro Szenario)
+python json_to_csv.py results/raw_results.json --summary
+
+# Aggregierte Metriken mit benutzerdefiniertem Dateinamen
+python json_to_csv.py results/raw_results.json --output results/thesis_data.csv
+```
+
+#### Ausgabeformate
+
+**Aggregierte Metriken (Standard)** - Optimiert für wissenschaftliche Arbeiten:
+- Szenarioname
+- Architektur (P2P / ClientServer)
+- Rolle (Player / Viewer / Server)
+- Durchschnittliche Bandbreite in Mbps
+- Sortiert nach Szenario, dann Architektur
+
+**Summary CSV** - Architektur-Vergleiche:
+- Szenarioname
+- Durchschnittliche Bandbreite (P2P vs Client-Server)
+- Gewinner-Architektur
+- Prozentuale Verbesserung
+
+#### Zusätzliche Ausgaben
+
+- **Excel-Format (.xlsx)**: Automatisch generiert für bessere Formatierungsoptionen in wissenschaftlichen Arbeiten
+
+#### Beispiel der aggregierten Ausgabe
+
+```
+Szenario,Architektur,Rolle,Avg_Bandbreite_Mbps
+minimal_test,ClientServer,Player,3.55
+minimal_test,ClientServer,Server,0.03
+minimal_test,ClientServer,Viewer,2.58
+minimal_test,P2P,Player,11.4
+minimal_test,P2P,Server,0.03
+minimal_test,P2P,Viewer,11.75
+```
+
+Die Dateien sind optimiert für:
+- Import in statistische Software (R, SPSS, Python)
+- Verwendung in LaTeX-Tabellen
+- Anhänge wissenschaftlicher Arbeiten
+- Direkte Verwendung in Excel für Diagramme

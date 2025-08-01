@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""
+JSON to CSV Converter for VR Load Test Results
+Converts raw JSON test results to CSV format suitable for academic publications
+"""
+
+import json
+import csv
+import pandas as pd
+from pathlib import Path
+import argparse
+from datetime import datetime
+import sys
+
+def load_json_data(filepath):
+    """Load JSON data from file"""
+    try:
+        with open(filepath, 'r') as f:
+            return json.load(f)
+    except Exception as e:
+        print(f"Error loading JSON file: {e}")
+        sys.exit(1)
+
+def extract_summary_data(json_data):
+    """Extract summary statistics for each scenario comparison"""
+    summary_rows = []
+    
+    for scenario in json_data:
+        scenario_name = scenario['scenario']
+        
+        # Extract comparison statistics
+        comparison_stats = scenario.get('comparison_stats', {})
+        
+        # Bandwidth statistics
+        bandwidth_stats = comparison_stats.get('bandwidth', {})
+        
+        # Create summary row
+        row = {
+            'Scenario': scenario_name,
+            'P2P_Bandwidth_Mbps': round(bandwidth_stats.get('p2p_mean', 0), 2),
+            'ClientServer_Bandwidth_Mbps': round(bandwidth_stats.get('clientserver_mean', 0), 2),
+            'Bandwidth_Winner': bandwidth_stats.get('winner', 'N/A'),
+            'Bandwidth_Improvement_Percent': round(bandwidth_stats.get('improvement_percent', 0), 1)
+        }
+        
+        summary_rows.append(row)
+    
+    return summary_rows
+
+def extract_aggregated_metrics(json_data):
+    """Extract aggregated bandwidth metrics by scenario, architecture and role"""
+    aggregated_rows = []
+    
+    for scenario in json_data:
+        scenario_name = scenario['scenario']
+        
+        # Collect client bandwidth data for aggregation
+        p2p_players = []
+        p2p_viewers = []
+        cs_players = []
+        cs_viewers = []
+        
+        # Process P2P client metrics
+        for metric in scenario.get('p2p_metrics', []):
+            if metric['client_type'] == 'player':
+                p2p_players.append(metric['bandwidth'])
+            else:  # viewer
+                p2p_viewers.append(metric['bandwidth'])
+        
+        # Process Client-Server client metrics
+        for metric in scenario.get('clientserver_metrics', []):
+            if metric['client_type'] == 'player':
+                cs_players.append(metric['bandwidth'])
+            else:  # viewer
+                cs_viewers.append(metric['bandwidth'])
+        
+        # Calculate averages for clients
+        if p2p_players:
+            aggregated_rows.append({
+                'Szenario': scenario_name,
+                'Architektur': 'P2P',
+                'Rolle': 'Player',
+                'Avg_Bandbreite_Mbps': round(sum(p2p_players) / len(p2p_players), 2)
+            })
+        
+        if p2p_viewers:
+            aggregated_rows.append({
+                'Szenario': scenario_name,
+                'Architektur': 'P2P',
+                'Rolle': 'Viewer',
+                'Avg_Bandbreite_Mbps': round(sum(p2p_viewers) / len(p2p_viewers), 2)
+            })
+        
+        if cs_players:
+            aggregated_rows.append({
+                'Szenario': scenario_name,
+                'Architektur': 'ClientServer',
+                'Rolle': 'Player',
+                'Avg_Bandbreite_Mbps': round(sum(cs_players) / len(cs_players), 2)
+            })
+        
+        if cs_viewers:
+            aggregated_rows.append({
+                'Szenario': scenario_name,
+                'Architektur': 'ClientServer',
+                'Rolle': 'Viewer',
+                'Avg_Bandbreite_Mbps': round(sum(cs_viewers) / len(cs_viewers), 2)
+            })
+        
+        # Process P2P server metrics (bandwidth out)
+        p2p_server_data = scenario.get('p2p_server_metrics', {})
+        server_bandwidths = []
+        for server_name, server_info in p2p_server_data.items():
+            if isinstance(server_info, dict) and 'metrics' in server_info:
+                for metric in server_info['metrics']:
+                    # Convert bytes to Mbps
+                    bytes_out = metric.get('bandwidth', {}).get('bytesOut', 0)
+                    mbps_out = bytes_out * 8 / (1024 * 1024)  # Convert to Mbps
+                    server_bandwidths.append(mbps_out)
+        
+        if server_bandwidths:
+            aggregated_rows.append({
+                'Szenario': scenario_name,
+                'Architektur': 'P2P',
+                'Rolle': 'Server',
+                'Avg_Bandbreite_Mbps': round(sum(server_bandwidths) / len(server_bandwidths), 2)
+            })
+        
+        # Process Client-Server server metrics (bandwidth out)
+        cs_server_data = scenario.get('clientserver_server_metrics', {})
+        server_bandwidths = []
+        for server_name, server_info in cs_server_data.items():
+            if isinstance(server_info, dict) and 'metrics' in server_info:
+                for metric in server_info['metrics']:
+                    # Convert bytes to Mbps
+                    bytes_out = metric.get('bandwidth', {}).get('bytesOut', 0)
+                    mbps_out = bytes_out * 8 / (1024 * 1024)  # Convert to Mbps
+                    server_bandwidths.append(mbps_out)
+        
+        if server_bandwidths:
+            aggregated_rows.append({
+                'Szenario': scenario_name,
+                'Architektur': 'ClientServer',
+                'Rolle': 'Server',
+                'Avg_Bandbreite_Mbps': round(sum(server_bandwidths) / len(server_bandwidths), 2)
+            })
+    
+    return aggregated_rows
+
+def extract_server_metrics(json_data):
+    """Extract server metrics for both architectures"""
+    server_rows = []
+    
+    for scenario in json_data:
+        scenario_name = scenario['scenario']
+        
+        # Process P2P server metrics (nested structure)
+        p2p_server_data = scenario.get('p2p_server_metrics', {})
+        for server_name, server_info in p2p_server_data.items():
+            if isinstance(server_info, dict) and 'metrics' in server_info:
+                for metric in server_info['metrics']:
+                    row = {
+                        'Scenario': scenario_name,
+                        'Architecture': 'P2P',
+                        'Timestamp': metric['timestamp'],
+                        'Connected_Peers': metric.get('connectedPeers', 0),
+                        'Signal_Messages': metric.get('signalMessages', 0),
+                        'Bandwidth_In_Bytes': metric.get('bandwidth', {}).get('bytesIn', 0),
+                        'Bandwidth_Out_Bytes': metric.get('bandwidth', {}).get('bytesOut', 0),
+                        'Video_Data_Bytes': metric.get('bandwidth', {}).get('videoDataBytes', 0),
+                        'Heap_Used_MB': round(metric.get('memory', {}).get('heapUsed', 0) / (1024 * 1024), 2),
+                        'RSS_MB': round(metric.get('memory', {}).get('rss', 0) / (1024 * 1024), 2),
+                        'Server_Uptime': metric.get('serverUptime', 0)
+                    }
+                    server_rows.append(row)
+        
+        # Process Client-Server server metrics (nested structure)
+        cs_server_data = scenario.get('clientserver_server_metrics', {})
+        for server_name, server_info in cs_server_data.items():
+            if isinstance(server_info, dict) and 'metrics' in server_info:
+                for metric in server_info['metrics']:
+                    row = {
+                        'Scenario': scenario_name,
+                        'Architecture': 'ClientServer',
+                        'Timestamp': metric['timestamp'],
+                        'Connected_Players': metric.get('connectedPlayers', 0),
+                        'Connected_Viewers': metric.get('connectedViewers', 0),
+                        'Active_Streams': metric.get('activeStreams', 0),
+                        'WebRTC_Connections': metric.get('webrtcConnections', 0),
+                        'Signal_Messages': metric.get('signalMessages', 0),
+                        'Video_Frames': metric.get('videoFrames', 0),
+                        'Bandwidth_In_Bytes': metric.get('bandwidth', {}).get('bytesIn', 0),
+                        'Bandwidth_Out_Bytes': metric.get('bandwidth', {}).get('bytesOut', 0),
+                        'Video_Data_Bytes': metric.get('bandwidth', {}).get('videoDataBytes', 0),
+                        'Heap_Used_MB': round(metric.get('memory', {}).get('heapUsed', 0) / (1024 * 1024), 2),
+                        'RSS_MB': round(metric.get('memory', {}).get('rss', 0) / (1024 * 1024), 2),
+                        'Server_Uptime': metric.get('serverUptime', 0)
+                    }
+                    server_rows.append(row)
+    
+    return server_rows
+
+def save_to_csv(data, output_file, columns=None):
+    """Save data to CSV file"""
+    if not data:
+        print("No data to save")
+        return
+    
+    # If columns not specified, use all keys from first row
+    if columns is None:
+        columns = list(data[0].keys())
+    
+    try:
+        with open(output_file, 'w', newline='', encoding='utf-8') as f:
+            writer = csv.DictWriter(f, fieldnames=columns)
+            writer.writeheader()
+            writer.writerows(data)
+        print(f"Successfully saved to {output_file}")
+    except Exception as e:
+        print(f"Error saving CSV file: {e}")
+
+def main():
+    parser = argparse.ArgumentParser(
+        description='Convert VR load test JSON results to CSV format for academic use'
+    )
+    parser.add_argument(
+        'input_file',
+        type=str,
+        help='Path to input JSON file (e.g., results/raw_results.json)'
+    )
+    parser.add_argument(
+        '--summary',
+        action='store_true',
+        help='Generate summary CSV with aggregated statistics per scenario'
+    )
+    parser.add_argument(
+        '--combined',
+        action='store_true',
+        help='Generate aggregated CSV with average bandwidth by role'
+    )
+    parser.add_argument(
+        '--output',
+        type=str,
+        help='Output CSV filename (default: auto-generated based on type)'
+    )
+    
+    args = parser.parse_args()
+    
+    # Default to combined if nothing specified
+    if not args.summary and not args.combined:
+        args.combined = True
+    
+    # Load JSON data
+    json_data = load_json_data(args.input_file)
+    
+    # Process summary data
+    if args.summary:
+        summary_data = extract_summary_data(json_data)
+        
+        if args.output and args.summary and not args.combined:
+            output_file = args.output
+        else:
+            output_file = "results/summary_comparison.csv"
+        
+        # Define column order for academic presentation
+        columns = [
+            'Scenario',
+            'P2P_Bandwidth_Mbps',
+            'ClientServer_Bandwidth_Mbps',
+            'Bandwidth_Winner',
+            'Bandwidth_Improvement_Percent'
+        ]
+        
+        save_to_csv(summary_data, output_file, columns)
+        
+        # Also save as Excel for better formatting options
+        df = pd.DataFrame(summary_data)
+        excel_file = output_file.replace('.csv', '.xlsx')
+        df.to_excel(excel_file, index=False, engine='openpyxl')
+        print(f"Also saved Excel version to {excel_file}")
+    
+    # Process aggregated data
+    if args.combined:
+        aggregated_data = extract_aggregated_metrics(json_data)
+        
+        if args.output and args.combined and not args.summary:
+            output_file = args.output
+        else:
+            output_file = "results/aggregated_metrics.csv"
+        
+        # Define column order for aggregated metrics
+        columns = [
+            'Szenario',
+            'Architektur',
+            'Rolle',
+            'Avg_Bandbreite_Mbps'
+        ]
+        
+        # Sort data by scenario first, then by architecture
+        aggregated_data = sorted(aggregated_data, key=lambda x: (x['Szenario'], x['Architektur'], x['Rolle']))
+        
+        save_to_csv(aggregated_data, output_file, columns)
+        
+        # Also save as Excel for better formatting options
+        df = pd.DataFrame(aggregated_data)
+        excel_file = output_file.replace('.csv', '.xlsx')
+        df.to_excel(excel_file, index=False, engine='openpyxl')
+        print(f"Also saved Excel version to {excel_file}")
+
+if __name__ == '__main__':
+    main()
