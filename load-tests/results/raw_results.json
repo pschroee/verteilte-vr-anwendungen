@@ -3772,23 +3772,6 @@
         "winner": "clientserver",
         "improvement_percent": NaN
       }
-    },
-    "statistical_tests": {
-      "latency": {
-        "p_value": NaN,
-        "statistic": NaN,
-        "effect_size": 0.0
-      },
-      "bandwidth": {
-        "p_value": 8.901755185299717e-09,
-        "statistic": 6.142951379414803,
-        "effect_size": 1.0613403473115819
-      },
-      "frame_rate": {
-        "p_value": NaN,
-        "statistic": NaN,
-        "effect_size": 0.0
-      }
     }
   },
   {
@@ -12963,23 +12946,6 @@
         "clientserver_mean": 0.0,
         "winner": "clientserver",
         "improvement_percent": NaN
-      }
-    },
-    "statistical_tests": {
-      "latency": {
-        "p_value": NaN,
-        "statistic": NaN,
-        "effect_size": 0.0
-      },
-      "bandwidth": {
-        "p_value": 3.5757392757490124e-23,
-        "statistic": 10.55234433560964,
-        "effect_size": 1.0435628113425808
-      },
-      "frame_rate": {
-        "p_value": NaN,
-        "statistic": NaN,
-        "effect_size": 0.0
       }
     }
   },
@@ -29031,23 +28997,6 @@
         "clientserver_mean": 0.0,
         "winner": "clientserver",
         "improvement_percent": NaN
-      }
-    },
-    "statistical_tests": {
-      "latency": {
-        "p_value": NaN,
-        "statistic": NaN,
-        "effect_size": 0.0
-      },
-      "bandwidth": {
-        "p_value": 1.2718748334395735e-69,
-        "statistic": 19.493849417550955,
-        "effect_size": 1.3724330526077158
-      },
-      "frame_rate": {
-        "p_value": NaN,
-        "statistic": NaN,
-        "effect_size": 0.0
       }
     }
   },
@@ -53691,23 +53640,6 @@
         "clientserver_mean": 0.0,
         "winner": "clientserver",
         "improvement_percent": NaN
-      }
-    },
-    "statistical_tests": {
-      "latency": {
-        "p_value": NaN,
-        "statistic": NaN,
-        "effect_size": 0.0
-      },
-      "bandwidth": {
-        "p_value": 3.4488596362148975e-109,
-        "statistic": 24.401023807123003,
-        "effect_size": 1.329209927441625
-      },
-      "frame_rate": {
-        "p_value": NaN,
-        "statistic": NaN,
-        "effect_size": 0.0
       }
     }
   },
@@ -78412,23 +78344,6 @@
         "clientserver_mean": 0.0,
         "winner": "clientserver",
         "improvement_percent": NaN
-      }
-    },
-    "statistical_tests": {
-      "latency": {
-        "p_value": NaN,
-        "statistic": NaN,
-        "effect_size": 0.0
-      },
-      "bandwidth": {
-        "p_value": 9.432351241764181e-115,
-        "statistic": 25.139261732354484,
-        "effect_size": 1.365890311138762
-      },
-      "frame_rate": {
-        "p_value": NaN,
-        "statistic": NaN,
-        "effect_size": 0.0
       }
     }
   },
@@ -113392,23 +113307,6 @@
         "clientserver_mean": 0.0,
         "winner": "clientserver",
         "improvement_percent": NaN
-      }
-    },
-    "statistical_tests": {
-      "latency": {
-        "p_value": NaN,
-        "statistic": NaN,
-        "effect_size": 0.0
-      },
-      "bandwidth": {
-        "p_value": 7.948103231299013e-184,
-        "statistic": 32.165864739590496,
-        "effect_size": 1.4267827538237208
-      },
-      "frame_rate": {
-        "p_value": NaN,
-        "statistic": NaN,
-        "effect_size": 0.0
       }
     }
   },
@@ -148708,23 +148606,6 @@
         "clientserver_mean": 0.0,
         "winner": "clientserver",
         "improvement_percent": NaN
-      }
-    },
-    "statistical_tests": {
-      "latency": {
-        "p_value": NaN,
-        "statistic": NaN,
-        "effect_size": 0.0
-      },
-      "bandwidth": {
-        "p_value": 7.882553458351064e-146,
-        "statistic": 27.9289126913632,
-        "effect_size": 1.230397636602895
-      },
-      "frame_rate": {
-        "p_value": NaN,
-        "statistic": NaN,
-        "effect_size": 0.0
       }
     }
   },
@@ -202361,23 +202242,6 @@
         "clientserver_mean": 0.0,
         "winner": "clientserver",
         "improvement_percent": NaN
-      }
-    },
-    "statistical_tests": {
-      "latency": {
-        "p_value": NaN,
-        "statistic": NaN,
-        "effect_size": 0.0
-      },
-      "bandwidth": {
-        "p_value": 1.0137000407844419e-258,
-        "statistic": 37.55868690438015,
-        "effect_size": 1.2852318073300635
-      },
-      "frame_rate": {
-        "p_value": NaN,
-        "statistic": NaN,
-        "effect_size": 0.0
       }
     }
   }

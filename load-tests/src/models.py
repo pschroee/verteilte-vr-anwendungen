@@ -124,12 +124,10 @@ class ComparisonResult:
     p2p_result: TestResult
     clientserver_result: TestResult
     comparison_stats: Dict[str, Dict[str, Union[float, str]]] = field(default_factory=dict)
-    statistical_tests: Dict[str, Dict[str, float]] = field(default_factory=dict)
     
     def calculate_comparison(self):
-        """Calculate comparative statistics and significance tests"""
-        from scipy import stats
-        import numpy as np
+        """Calculate comparative statistics"""
+        import statistics
         
         # Extract metrics for comparison
         p2p_latencies = [m.latency for m in self.p2p_result.metrics]
@@ -141,58 +139,25 @@ class ComparisonResult:
         p2p_frame_rates = [m.frame_rate for m in self.p2p_result.metrics]
         cs_frame_rates = [m.frame_rate for m in self.clientserver_result.metrics]
         
-        # Statistical tests
-        latency_ttest = stats.ttest_ind(p2p_latencies, cs_latencies)
-        bandwidth_ttest = stats.ttest_ind(p2p_bandwidths, cs_bandwidths)
-        framerate_ttest = stats.ttest_ind(p2p_frame_rates, cs_frame_rates)
-        
-        # Effect sizes (Cohen's d)
-        def cohens_d(x, y):
-            nx, ny = len(x), len(y)
-            if nx <= 1 or ny <= 1:
-                return 0.0
-            dof = nx + ny - 2
-            pooled_std = np.sqrt(((nx-1)*np.std(x, ddof=1)**2 + (ny-1)*np.std(y, ddof=1)**2) / dof)
-            return (np.mean(x) - np.mean(y)) / pooled_std if pooled_std > 0 else 0.0
-        
-        # Store statistical results
-        self.statistical_tests = {
-            'latency': {
-                'p_value': latency_ttest.pvalue,
-                'statistic': latency_ttest.statistic,
-                'effect_size': cohens_d(p2p_latencies, cs_latencies)
-            },
-            'bandwidth': {
-                'p_value': bandwidth_ttest.pvalue,
-                'statistic': bandwidth_ttest.statistic,
-                'effect_size': cohens_d(p2p_bandwidths, cs_bandwidths)
-            },
-            'frame_rate': {
-                'p_value': framerate_ttest.pvalue,
-                'statistic': framerate_ttest.statistic,
-                'effect_size': cohens_d(p2p_frame_rates, cs_frame_rates)
-            }
-        }
-        
         # Comparison stats
         self.comparison_stats = {
             'latency': {
-                'p2p_mean': np.mean(p2p_latencies),
-                'clientserver_mean': np.mean(cs_latencies),
-                'winner': 'p2p' if np.mean(p2p_latencies) < np.mean(cs_latencies) else 'clientserver',
-                'improvement_percent': abs(np.mean(p2p_latencies) - np.mean(cs_latencies)) / max(np.mean(p2p_latencies), np.mean(cs_latencies)) * 100
+                'p2p_mean': statistics.mean(p2p_latencies) if p2p_latencies else 0,
+                'clientserver_mean': statistics.mean(cs_latencies) if cs_latencies else 0,
+                'winner': 'p2p' if statistics.mean(p2p_latencies or [0]) < statistics.mean(cs_latencies or [0]) else 'clientserver',
+                'improvement_percent': abs(statistics.mean(p2p_latencies or [0]) - statistics.mean(cs_latencies or [0])) / max(statistics.mean(p2p_latencies or [1]), statistics.mean(cs_latencies or [1])) * 100
             },
             'bandwidth': {
-                'p2p_mean': np.mean(p2p_bandwidths),
-                'clientserver_mean': np.mean(cs_bandwidths),
-                'winner': 'p2p' if np.mean(p2p_bandwidths) > np.mean(cs_bandwidths) else 'clientserver',
-                'improvement_percent': abs(np.mean(p2p_bandwidths) - np.mean(cs_bandwidths)) / min(np.mean(p2p_bandwidths), np.mean(cs_bandwidths)) * 100
+                'p2p_mean': statistics.mean(p2p_bandwidths) if p2p_bandwidths else 0,
+                'clientserver_mean': statistics.mean(cs_bandwidths) if cs_bandwidths else 0,
+                'winner': 'p2p' if statistics.mean(p2p_bandwidths or [0]) > statistics.mean(cs_bandwidths or [0]) else 'clientserver',
+                'improvement_percent': abs(statistics.mean(p2p_bandwidths or [0]) - statistics.mean(cs_bandwidths or [0])) / max(statistics.mean(p2p_bandwidths or [1]), statistics.mean(cs_bandwidths or [1])) * 100
             },
             'frame_rate': {
-                'p2p_mean': np.mean(p2p_frame_rates),
-                'clientserver_mean': np.mean(cs_frame_rates),
-                'winner': 'p2p' if np.mean(p2p_frame_rates) > np.mean(cs_frame_rates) else 'clientserver',
-                'improvement_percent': abs(np.mean(p2p_frame_rates) - np.mean(cs_frame_rates)) / min(np.mean(p2p_frame_rates), np.mean(cs_frame_rates)) * 100
+                'p2p_mean': statistics.mean(p2p_frame_rates) if p2p_frame_rates else 0,
+                'clientserver_mean': statistics.mean(cs_frame_rates) if cs_frame_rates else 0,
+                'winner': 'p2p' if statistics.mean(p2p_frame_rates or [0]) > statistics.mean(cs_frame_rates or [0]) else 'clientserver',
+                'improvement_percent': abs(statistics.mean(p2p_frame_rates or [0]) - statistics.mean(cs_frame_rates or [0])) / max(statistics.mean(p2p_frame_rates or [1]), statistics.mean(cs_frame_rates or [1])) * 100
             }
         }
 

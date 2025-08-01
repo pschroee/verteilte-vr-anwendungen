@@ -1,6 +1,6 @@
 # Python VR Load Testing Framework
 
-Ein fortschrittliches Python-basiertes Load-Testing-Framework für VR-Video-Streaming-Architekturen unter Verwendung von Playwright für echte Browser-Automatisierung und statistische Analyse.
+Ein fortschrittliches Python-basiertes Load-Testing-Framework für VR-Video-Streaming-Architekturen unter Verwendung von Playwright für echte Browser-Automatisierung.
 
 ## Überblick
 
@@ -10,7 +10,7 @@ Dieses Framework bietet umfassende Performance-Tests für VR-Video-Streaming-Sys
 - Echte Browser-Automatisierung: Tatsächliche Chromium-Browser mit VR-Rendering
 - Dual-Architektur-Unterstützung: Vergleich P2P WebRTC vs Client-Server-Relay-Architekturen
 - WebGL VR-Tests: Echte A-Frame VR-Szenen-Rendering und Canvas-Erfassung
-- Statistische Analyse: Akademische Qualität mit T-Tests, Effektgrößen und Konfidenzintervallen
+- Performance-Analyse: Detaillierte Metriken-Sammlung und Vergleiche
 - Skalierbare Tests: Unterstützung für 2-30+ gleichzeitige Clients mit gestaffelten Verbindungsverzögerungen
 - Plattformübergreifend: Funktioniert konsistent auf macOS, Linux, Windows
 - Moderner Python-Stack: Type-Hints, async/await, robuste Fehlerbehandlung
@@ -113,7 +113,7 @@ load-tests/
 
 #### Datenmodelle (`src/models.py`)
 - **Typsicherheit**: Umfassende Dataclasses mit Type-Hints
-- **Statistische Analyse**: Eingebaute Scipy-Integration für T-Tests und Effektgrößen
+- **Vergleichsanalyse**: Eingebaute Vergleiche zwischen Architekturen
 - **Serialisierung**: JSON-Export für externe Analyse-Tools
 
 ## Echte Browser-Tests
@@ -155,22 +155,22 @@ Das Framework sammelt **nur zuverlässige, messbare** Performance-Metriken von s
 - **Ressourcennutzung**: Server-Uptime, Gesamtverbindungen/Trennungen, Datenübertragungsvolumen
 - **Echtzeit-Sammlung**: 1-Sekunden-Intervall-Sampling mit session-basiertem Datenmanagement
 
-## Statistische Analyse
+## Datenanalyse
 
-Das Framework bietet umfassende akademische Analyse:
+Das Framework bietet umfassende Performance-Analyse:
 
-### Statistische Tests
-- **T-Tests**: Statistische Signifikanz-Tests (α = 0.05)
-- **Effektgrößen**: Cohen's d für praktische Signifikanz
-- **Konfidenzintervalle**: 95% CI für alle Metriken
-- **Deskriptive Statistiken**: Mittelwert, Median, Standardabweichung
+### Vergleichsmetriken
+- **Durchschnittswerte**: Mittelwerte für alle gesammelten Metriken
+- **Prozentuale Verbesserungen**: Relative Performance-Unterschiede
+- **Gewinner-Bestimmung**: Welche Architektur performt besser
+- **Deskriptive Statistiken**: Mittelwert, Standardabweichung
 
 ### Generierte Berichte
 
 Ergebnisse werden automatisch in mehreren Formaten für verschiedene Anwendungsfälle gespeichert:
 
-- **JSON**: Rohe Metrikdaten für statistische Software (R, Python, SPSS, etc.)
-- **Markdown**: Menschenlesbare Zusammenfassungsberichte mit statistischer Signifikanz
+- **JSON**: Rohe Metrikdaten für weitere Analyse
+- **Markdown**: Menschenlesbare Zusammenfassungsberichte mit Performance-Vergleichen
 - **Konsolen-Output**: Echtzeit-Fortschritt und detaillierte Ergebnisanzeige
 - **Strukturierte Daten**: Organisiert für einfachen Import in Analyse-Tools
 
@@ -306,9 +306,9 @@ Basierend auf realen WebRTC-Bandbreitenmessungen zeigen die Testergebnisse über
 - Durchschnittlich 12-23 Mbps über alle Szenarien
 - Keine signifikante Skalierungsdegradation bis zur maximalen Kapazität
 
-#### Statistische Signifikanz
+#### Performance-Unterschiede
 
-Alle Vergleiche zeigen **hochsignifikante Unterschiede** (p < 0.0001) mit großen Effektgrößen (Cohen's d > 1.0), was auf praktisch bedeutsame Unterschiede zwischen den Architekturen hinweist.
+Alle Vergleiche zeigen **deutliche Unterschiede** in der Bandbreitennutzung, was auf praktisch bedeutsame Unterschiede zwischen den Architekturen hinweist.
 
 #### Skalierungsverhalten
 
@@ -360,7 +360,6 @@ balanced_load Ergebnisse:
    P2P: 2.1 Mbps Bandbreite, 45.2 MB Speicher
    C-S: 1.8 Mbps Bandbreite, 38.7 MB Speicher  
    Gewinner: P2P (16.7% höhere Bandbreite)
-   Statistische Signifikanz: p=0.032 (signifikant)
 
 SERVER-METRIKEN
 P2P-SERVER:
@@ -383,7 +382,7 @@ Dieses Framework ist geeignet für:
 - Skalierbarkeits-Forschung: Genuine Multi-Client-Tests
 
 ### Publikationsqualität
-- Statistische Strenge mit ordnungsgemäßen Signifikanz-Tests
+- Detaillierte Metriken mit umfassenden Vergleichen
 - Reproduzierbare Methodik mit Versionskontrolle
 - Umfassende Dokumentation und Transparenz
 - Rohdaten-Export für unabhängige Analyse
@@ -431,9 +430,9 @@ real_metrics = await page.evaluate("""
 """)
 ```
 
-### Statistische Analyse-Pipeline
+### Vergleichsanalyse-Pipeline
 
-Das Framework implementiert rigorose statistische Methoden:
+Das Framework implementiert detaillierte Vergleichsmethoden:
 
 ```python
 def calculate_comparison(self):
@@ -441,11 +440,10 @@ def calculate_comparison(self):
     p2p_bandwidth = [m.bandwidth for m in self.p2p_result.metrics]
     cs_bandwidth = [m.bandwidth for m in self.clientserver_result.metrics]
     
-    # Führe T-Tests durch
-    bandwidth_ttest = stats.ttest_ind(p2p_bandwidth, cs_bandwidth)
-    
-    # Berechne Effektgrößen (Cohen's d)
-    effect_size = cohens_d(p2p_bandwidth, cs_bandwidth)
+    # Berechne Durchschnittswerte und Verbesserungen
+    p2p_mean = statistics.mean(p2p_bandwidth)
+    cs_mean = statistics.mean(cs_bandwidth)
+    improvement = abs(p2p_mean - cs_mean) / max(p2p_mean, cs_mean) * 100
 ```
 
 ## Abhängigkeiten
@@ -455,7 +453,6 @@ def calculate_comparison(self):
 Das Framework baut auf robusten, gut gewarteten Python-Paketen auf:
 
 - **playwright==1.48.0**: Moderne Browser-Automatisierung mit Chromium-Support
-- **scipy==1.14.1**: Statistische Analyse und Hypothesentests
 - **pandas==2.2.3** & **numpy==2.0.2**: Datenverarbeitung und numerische Analyse
 - **httpx==0.27.2**: Async HTTP-Client für Server-Gesundheitsprüfungen
 - **psutil==6.0.0**: System-Ressourcenüberwachung und Prozess-Management
@@ -474,9 +471,9 @@ Das Framework baut auf robusten, gut gewarteten Python-Paketen auf:
 Dieses Python-Framework stellt einen bedeutenden Fortschritt in der VR-Performance-Testing-Methodik dar:
 
 - Echte Browser-Automatisierung: Tatsächliche Chromium-Instanzen mit WebGL VR-Rendering
-- Statistische Strenge: Akademische Analyse mit ordnungsgemäßem Signifikanz-Test
+- Detaillierte Analyse: Umfassende Performance-Vergleiche zwischen Architekturen
 - Architektur-Flexibilität: Unterstützung für sowohl P2P- als auch Client-Server-Tests
 - Skalierbares Design: Handhabung von 2-30+ gleichzeitigen VR-Clients mit realistischer Staffelung
-- Forschungsbereit: Publikationsqualitäts-Ergebnisse mit umfassender Dokumentation
+- Forschungsbereit: Hochwertige Ergebnisse mit umfassender Dokumentation
 
 **Ideal für Forscher, Entwickler und Organisationen, die validierte VR-Streaming-Performance-Daten benötigen.**

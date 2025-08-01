@@ -8,8 +8,7 @@ playwright==1.48.0
 pandas==2.2.3
 numpy==2.0.2
 
-# Statistical analysis
-scipy==1.14.1
+# Visualization
 matplotlib==3.9.2
 seaborn==0.13.2
 
