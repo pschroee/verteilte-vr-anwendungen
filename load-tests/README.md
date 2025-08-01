@@ -160,11 +160,10 @@ Das Framework sammelt **nur zuverlässige, messbare** Performance-Metriken von s
 
 Das Framework bietet umfassende Performance-Analyse:
 
-### Vergleichsmetriken
+### Performance-Analyse
 - **Durchschnittswerte**: Mittelwerte für alle gesammelten Metriken
-- **Prozentuale Verbesserungen**: Relative Performance-Unterschiede
-- **Gewinner-Bestimmung**: Welche Architektur performt besser
-- **Deskriptive Statistiken**: Mittelwert, Standardabweichung
+- **Architektur-Vergleiche**: Direkte Gegenüberstellung der Performance-Daten
+- **Skalierungsanalyse**: Verhalten bei steigender Teilnehmerzahl
 
 ### Generierte Berichte
 
@@ -438,15 +437,14 @@ real_metrics = await page.evaluate("""
 Das Framework implementiert detaillierte Vergleichsmethoden:
 
 ```python
-def calculate_comparison(self):
-    # Extrahiere Metriken für Vergleich
+def analyze_performance(self):
+    # Performance-Analyse basierend auf echten Messdaten
     p2p_bandwidth = [m.bandwidth for m in self.p2p_result.metrics]
     cs_bandwidth = [m.bandwidth for m in self.clientserver_result.metrics]
     
-    # Berechne Durchschnittswerte und Verbesserungen
+    # Durchschnittswerte für Architektur-Vergleich
     p2p_mean = statistics.mean(p2p_bandwidth)
     cs_mean = statistics.mean(cs_bandwidth)
-    improvement = abs(p2p_mean - cs_mean) / max(p2p_mean, cs_mean) * 100
 ```
 
 ## Abhängigkeiten

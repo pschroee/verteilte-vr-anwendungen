@@ -260,7 +260,6 @@ class LoadTestOrchestrator:
                     p2p_result=p2p_result,
                     clientserver_result=cs_result
                 )
-                comparison.calculate_comparison()
                 comparison_results.append(comparison)
                 
                 # Log quick summary
@@ -289,8 +288,6 @@ class LoadTestOrchestrator:
                 'p2p_server_metrics': comp.p2p_result.server_metrics,
                 'clientserver_metrics': [m.to_dict() for m in comp.clientserver_result.metrics],
                 'clientserver_server_metrics': comp.clientserver_result.server_metrics,
-                'comparison_stats': comp.comparison_stats,
-                'statistical_tests': comp.statistical_tests
             })
         
         raw_file = results_dir / f'raw_results_{timestamp}.json'

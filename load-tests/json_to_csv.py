@@ -28,19 +28,23 @@ def extract_summary_data(json_data):
     for scenario in json_data:
         scenario_name = scenario['scenario']
         
-        # Extract comparison statistics
-        comparison_stats = scenario.get('comparison_stats', {})
+        # Calculate averages directly from metrics
+        p2p_metrics = scenario.get('p2p_metrics', [])
+        cs_metrics = scenario.get('clientserver_metrics', [])
         
-        # Bandwidth statistics
-        bandwidth_stats = comparison_stats.get('bandwidth', {})
+        p2p_avg = sum(m.get('bandwidth', 0) for m in p2p_metrics) / len(p2p_metrics) if p2p_metrics else 0
+        cs_avg = sum(m.get('bandwidth', 0) for m in cs_metrics) / len(cs_metrics) if cs_metrics else 0
+        
+        winner = 'P2P' if p2p_avg > cs_avg else 'ClientServer'
+        improvement = abs(p2p_avg - cs_avg) / max(p2p_avg, cs_avg) * 100 if max(p2p_avg, cs_avg) > 0 else 0
         
         # Create summary row
         row = {
             'Scenario': scenario_name,
-            'P2P_Bandwidth_Mbps': round(bandwidth_stats.get('p2p_mean', 0), 2),
-            'ClientServer_Bandwidth_Mbps': round(bandwidth_stats.get('clientserver_mean', 0), 2),
-            'Bandwidth_Winner': bandwidth_stats.get('winner', 'N/A'),
-            'Bandwidth_Improvement_Percent': round(bandwidth_stats.get('improvement_percent', 0), 1)
+            'P2P_Bandwidth_Mbps': round(p2p_avg, 2),
+            'ClientServer_Bandwidth_Mbps': round(cs_avg, 2),
+            'Bandwidth_Winner': winner,
+            'Bandwidth_Improvement_Percent': round(improvement, 1)
         }
         
         summary_rows.append(row)

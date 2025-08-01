@@ -3752,26 +3752,6 @@
           }
         ]
       }
-    },
-    "comparison_stats": {
-      "latency": {
-        "p2p_mean": 0.0,
-        "clientserver_mean": 0.0,
-        "winner": "clientserver",
-        "improvement_percent": NaN
-      },
-      "bandwidth": {
-        "p2p_mean": 11.569307241866838,
-        "clientserver_mean": 3.073624568199044,
-        "winner": "p2p",
-        "improvement_percent": 276.40599836322053
-      },
-      "frame_rate": {
-        "p2p_mean": 0.0,
-        "clientserver_mean": 0.0,
-        "winner": "clientserver",
-        "improvement_percent": NaN
-      }
     }
   },
   {
@@ -12926,26 +12906,6 @@
             "serverUptime": 273275
           }
         ]
-      }
-    },
-    "comparison_stats": {
-      "latency": {
-        "p2p_mean": 0.0,
-        "clientserver_mean": 0.0,
-        "winner": "clientserver",
-        "improvement_percent": NaN
-      },
-      "bandwidth": {
-        "p2p_mean": 57.14225233124524,
-        "clientserver_mean": 9.78763677559647,
-        "winner": "p2p",
-        "improvement_percent": 483.82072855133026
-      },
-      "frame_rate": {
-        "p2p_mean": 0.0,
-        "clientserver_mean": 0.0,
-        "winner": "clientserver",
-        "improvement_percent": NaN
       }
     }
   },
@@ -28977,26 +28937,6 @@
             "serverUptime": 519685
           }
         ]
-      }
-    },
-    "comparison_stats": {
-      "latency": {
-        "p2p_mean": 0.0,
-        "clientserver_mean": 0.0,
-        "winner": "clientserver",
-        "improvement_percent": NaN
-      },
-      "bandwidth": {
-        "p2p_mean": 209.08917614020925,
-        "clientserver_mean": 13.507521333528807,
-        "winner": "p2p",
-        "improvement_percent": 1447.9462958255806
-      },
-      "frame_rate": {
-        "p2p_mean": 0.0,
-        "clientserver_mean": 0.0,
-        "winner": "clientserver",
-        "improvement_percent": NaN
       }
     }
   },
@@ -53620,26 +53560,6 @@
             "serverUptime": 847100
           }
         ]
-      }
-    },
-    "comparison_stats": {
-      "latency": {
-        "p2p_mean": 0.0,
-        "clientserver_mean": 0.0,
-        "winner": "clientserver",
-        "improvement_percent": NaN
-      },
-      "bandwidth": {
-        "p2p_mean": 430.1666796196832,
-        "clientserver_mean": 18.858655365579725,
-        "winner": "p2p",
-        "improvement_percent": 2181.0039808289353
-      },
-      "frame_rate": {
-        "p2p_mean": 0.0,
-        "clientserver_mean": 0.0,
-        "winner": "clientserver",
-        "improvement_percent": NaN
       }
     }
   },
@@ -78324,26 +78244,6 @@
             "serverUptime": 1169655
           }
         ]
-      }
-    },
-    "comparison_stats": {
-      "latency": {
-        "p2p_mean": 0.0,
-        "clientserver_mean": 0.0,
-        "winner": "clientserver",
-        "improvement_percent": NaN
-      },
-      "bandwidth": {
-        "p2p_mean": 473.84264418658086,
-        "clientserver_mean": 18.507373826768664,
-        "winner": "p2p",
-        "improvement_percent": 2460.291095980485
-      },
-      "frame_rate": {
-        "p2p_mean": 0.0,
-        "clientserver_mean": 0.0,
-        "winner": "clientserver",
-        "improvement_percent": NaN
       }
     }
   },
@@ -113287,26 +113187,6 @@
             "serverUptime": 1576499
           }
         ]
-      }
-    },
-    "comparison_stats": {
-      "latency": {
-        "p2p_mean": 0.0,
-        "clientserver_mean": 0.0,
-        "winner": "clientserver",
-        "improvement_percent": NaN
-      },
-      "bandwidth": {
-        "p2p_mean": 888.6112803720281,
-        "clientserver_mean": 22.543165443916998,
-        "winner": "p2p",
-        "improvement_percent": 3841.8212255183053
-      },
-      "frame_rate": {
-        "p2p_mean": 0.0,
-        "clientserver_mean": 0.0,
-        "winner": "clientserver",
-        "improvement_percent": NaN
       }
     }
   },
@@ -148586,26 +148466,6 @@
             "serverUptime": 1993935
           }
         ]
-      }
-    },
-    "comparison_stats": {
-      "latency": {
-        "p2p_mean": 0.0,
-        "clientserver_mean": 0.0,
-        "winner": "clientserver",
-        "improvement_percent": NaN
-      },
-      "bandwidth": {
-        "p2p_mean": 736.9547071309053,
-        "clientserver_mean": 23.135725141845942,
-        "winner": "p2p",
-        "improvement_percent": 3085.3538309804867
-      },
-      "frame_rate": {
-        "p2p_mean": 0.0,
-        "clientserver_mean": 0.0,
-        "winner": "clientserver",
-        "improvement_percent": NaN
       }
     }
   },
@@ -202222,26 +202082,6 @@
             "serverUptime": 2524150
           }
         ]
-      }
-    },
-    "comparison_stats": {
-      "latency": {
-        "p2p_mean": 0.0,
-        "clientserver_mean": 0.0,
-        "winner": "clientserver",
-        "improvement_percent": NaN
-      },
-      "bandwidth": {
-        "p2p_mean": 1452.8393769096715,
-        "clientserver_mean": 12.541048809292723,
-        "winner": "p2p",
-        "improvement_percent": 11484.672055762514
-      },
-      "frame_rate": {
-        "p2p_mean": 0.0,
-        "clientserver_mean": 0.0,
-        "winner": "clientserver",
-        "improvement_percent": NaN
       }
     }
   }

@@ -95,18 +95,18 @@ POST /metrics/stop?sessionId=uuid -> { complete metrics data }
 Die Datenmodelle umfassen eingebaute Vergleichsanalyse-Fähigkeiten:
 
 ```python
-def calculate_comparison(self):
-    # Berechnung von Durchschnittswerten für zuverlässige Metriken
+def analyze_performance(self):
+    # Performance-Analyse basierend auf echten Messdaten
+    p2p_bandwidth = [m.bandwidth for m in self.p2p_result.metrics]
+    cs_bandwidth = [m.bandwidth for m in self.clientserver_result.metrics]
+    
+    # Durchschnittswerte für Architektur-Vergleich
     p2p_mean = statistics.mean(p2p_bandwidth)
     cs_mean = statistics.mean(cs_bandwidth)
-    
-    # Prozentuale Verbesserungsberechnung
-    improvement = abs(p2p_mean - cs_mean) / max(p2p_mean, cs_mean) * 100
-    winner = 'p2p' if p2p_mean > cs_mean else 'clientserver'
 ```
 
 **Herausforderung**: Sicherstellung aussagekräftiger Vergleiche mit realen Datenvariationen bei gleichzeitiger Vermeidung unzuverlässiger Metriken
-**Lösung**: Fokus auf messbare Metriken (Bandbreite, Speicher, Verbindungen) mit Durchschnittswerten und prozentualen Verbesserungsberechnungen
+**Lösung**: Fokus auf messbare Metriken (Bandbreite, Speicher, Verbindungen) mit Durchschnittswerten für direkte Architektur-Vergleiche
 
 ## Metriken-Zuverlässigkeit und Datenqualität
 

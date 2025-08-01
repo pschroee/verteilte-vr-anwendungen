@@ -123,43 +123,6 @@ class ComparisonResult:
     scenario_name: str
     p2p_result: TestResult
     clientserver_result: TestResult
-    comparison_stats: Dict[str, Dict[str, Union[float, str]]] = field(default_factory=dict)
-    
-    def calculate_comparison(self):
-        """Calculate comparative statistics"""
-        import statistics
-        
-        # Extract metrics for comparison
-        p2p_latencies = [m.latency for m in self.p2p_result.metrics]
-        cs_latencies = [m.latency for m in self.clientserver_result.metrics]
-        
-        p2p_bandwidths = [m.bandwidth for m in self.p2p_result.metrics]
-        cs_bandwidths = [m.bandwidth for m in self.clientserver_result.metrics]
-        
-        p2p_frame_rates = [m.frame_rate for m in self.p2p_result.metrics]
-        cs_frame_rates = [m.frame_rate for m in self.clientserver_result.metrics]
-        
-        # Comparison stats
-        self.comparison_stats = {
-            'latency': {
-                'p2p_mean': statistics.mean(p2p_latencies) if p2p_latencies else 0,
-                'clientserver_mean': statistics.mean(cs_latencies) if cs_latencies else 0,
-                'winner': 'p2p' if statistics.mean(p2p_latencies or [0]) < statistics.mean(cs_latencies or [0]) else 'clientserver',
-                'improvement_percent': abs(statistics.mean(p2p_latencies or [0]) - statistics.mean(cs_latencies or [0])) / max(statistics.mean(p2p_latencies or [1]), statistics.mean(cs_latencies or [1])) * 100
-            },
-            'bandwidth': {
-                'p2p_mean': statistics.mean(p2p_bandwidths) if p2p_bandwidths else 0,
-                'clientserver_mean': statistics.mean(cs_bandwidths) if cs_bandwidths else 0,
-                'winner': 'p2p' if statistics.mean(p2p_bandwidths or [0]) > statistics.mean(cs_bandwidths or [0]) else 'clientserver',
-                'improvement_percent': abs(statistics.mean(p2p_bandwidths or [0]) - statistics.mean(cs_bandwidths or [0])) / max(statistics.mean(p2p_bandwidths or [1]), statistics.mean(cs_bandwidths or [1])) * 100
-            },
-            'frame_rate': {
-                'p2p_mean': statistics.mean(p2p_frame_rates) if p2p_frame_rates else 0,
-                'clientserver_mean': statistics.mean(cs_frame_rates) if cs_frame_rates else 0,
-                'winner': 'p2p' if statistics.mean(p2p_frame_rates or [0]) > statistics.mean(cs_frame_rates or [0]) else 'clientserver',
-                'improvement_percent': abs(statistics.mean(p2p_frame_rates or [0]) - statistics.mean(cs_frame_rates or [0])) / max(statistics.mean(p2p_frame_rates or [1]), statistics.mean(cs_frame_rates or [1])) * 100
-            }
-        }
 
 @dataclass
 class BrowserConfig:
