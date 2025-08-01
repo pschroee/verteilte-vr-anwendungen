@@ -147,11 +147,12 @@ Das Framework sammelt **nur zuverlässige, messbare** Performance-Metriken von s
 
 #### Server-seitige Metriken
 - **P2P-Server-Metriken**: Verbundene Peers, WebRTC-Signaling-Nachrichten, Bandbreitendurchsatz
-- **Client-Server WebRTC-Relay**: Stern-Topologie-Metriken mit Stream-Multiplikations-Verfolgung
+- **Client-Server WebRTC-Relay**: Stern-Topologie-Metriken mit korrigierter Bandbreitenberechnung
   - Aktive Player/Viewer verbunden via WebRTC zum Server
   - WebRTC-Video-Frame-Statistiken von server-seitigen Peer-Verbindungen  
   - Stream-Multiplikationsfaktor-Berechnung (Player × Viewer)
-  - Server-WebRTC-Bandbreitennutzung vs Socket.IO-Signaling
+  - Server-Bandbreite berechnet als Summe aller Client-Bandbreiten × 2 (eingehend + ausgehend)
+  - Berücksichtigt die Relay-Funktion des Servers für alle Video-Streams
 - **Ressourcennutzung**: Server-Uptime, Gesamtverbindungen/Trennungen, Datenübertragungsvolumen
 - **Echtzeit-Sammlung**: 1-Sekunden-Intervall-Sampling mit session-basiertem Datenmanagement
 

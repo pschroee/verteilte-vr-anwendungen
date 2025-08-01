@@ -126,23 +126,19 @@ def extract_aggregated_metrics(json_data):
                 'Avg_Bandbreite_Mbps': round(sum(server_bandwidths) / len(server_bandwidths), 2)
             })
         
-        # Process Client-Server server metrics (bandwidth out)
-        cs_server_data = scenario.get('clientserver_server_metrics', {})
-        server_bandwidths = []
-        for server_name, server_info in cs_server_data.items():
-            if isinstance(server_info, dict) and 'metrics' in server_info:
-                for metric in server_info['metrics']:
-                    # Convert bytes to Mbps
-                    bytes_out = metric.get('bandwidth', {}).get('bytesOut', 0)
-                    mbps_out = bytes_out * 8 / (1024 * 1024)  # Convert to Mbps
-                    server_bandwidths.append(mbps_out)
-        
-        if server_bandwidths:
+        # For Client-Server architecture, calculate server bandwidth as sum of all client traffic
+        # since the server acts as a relay for all video streams
+        if cs_players or cs_viewers:
+            total_client_bandwidth = sum(cs_players) + sum(cs_viewers)
+            # Server handles both incoming and outgoing traffic, so multiply by 2
+            server_bandwidth = total_client_bandwidth * 2
+            avg_server_bandwidth = server_bandwidth / (len(cs_players) + len(cs_viewers)) if (cs_players or cs_viewers) else 0
+            
             aggregated_rows.append({
                 'Szenario': scenario_name,
                 'Architektur': 'ClientServer',
                 'Rolle': 'Server',
-                'Avg_Bandbreite_Mbps': round(sum(server_bandwidths) / len(server_bandwidths), 2)
+                'Avg_Bandbreite_Mbps': round(avg_server_bandwidth, 2)
             })
     
     return aggregated_rows
@@ -296,8 +292,17 @@ def main():
             'Avg_Bandbreite_Mbps'
         ]
         
-        # Sort data by scenario first, then by architecture
-        aggregated_data = sorted(aggregated_data, key=lambda x: (x['Szenario'], x['Architektur'], x['Rolle']))
+        # Sort data by scenario order from scenarios.json, then by architecture
+        scenario_order = [
+            'minimal_test', 'basic_comparison', 'small_group', 'medium_group',
+            'viewer_heavy', 'balanced_load', 'player_heavy', 'max_capacity'
+        ]
+        
+        def sort_key(x):
+            scenario_idx = scenario_order.index(x['Szenario']) if x['Szenario'] in scenario_order else 999
+            return (scenario_idx, x['Architektur'], x['Rolle'])
+        
+        aggregated_data = sorted(aggregated_data, key=sort_key)
         
         save_to_csv(aggregated_data, output_file, columns)
         
